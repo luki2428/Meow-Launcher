@@ -32,7 +32,8 @@ export function Settings({
     installationDirectory: snapshot.settings.installationDirectory,
     windowWidth: snapshot.settings.windowWidth,
     windowHeight: snapshot.settings.windowHeight,
-    fullscreen: snapshot.settings.fullscreen
+    fullscreen: snapshot.settings.fullscreen,
+    userModsEnabled: snapshot.settings.userModsEnabled
   }))
   const [pending, setPending] = useState(false)
   const [message, setMessage] = useState('')
@@ -91,6 +92,14 @@ export function Settings({
         setMessage(result.error.message)
       }
     })
+  const openUserMods = (): Promise<void> =>
+    action(async () => {
+      const result = await window.launcher.openUserModsDirectory()
+      if (!result.ok) {
+        setFailed(true)
+        setMessage(result.error.message)
+      }
+    })
 
   return (
     <div className={style.settings}>
@@ -132,191 +141,218 @@ export function Settings({
           Deweloper
         </button>
       </nav>
-      {snapshot.settingsWarning && (
-        <p className={style.notice} role="alert">
-          {snapshot.settingsWarning}
-        </p>
-      )}
-      {busy && (
-        <p className={style.notice} role="status">
-          Ustawienia możesz zmienić po zakończeniu instalacji i zamknięciu gry.
-        </p>
-      )}
-      {section === 'developer' && (
-        <>
-          {dirty && (
-            <p className={style.notice}>
-              Najpierw zapisz zmiany pozostałych ustawień, aby zmienić tryb lub wygenerować paczkę.
-            </p>
-          )}
-          <DeveloperSettings
-            enabled={snapshot.settings.developerMode}
-            installationDirectory={snapshot.settings.installationDirectory}
-            disabled={pending || busy || dirty}
-            updateSettings={onDeveloperUpdate}
-          />
-        </>
-      )}
-      <fieldset
-        disabled={pending || busy}
-        className={style.fields}
-        hidden={section === 'developer'}
-      >
-        <section
-          hidden={section !== 'performance'}
-          className={style.section}
-          aria-labelledby="performance-title"
-        >
-          <div className={style.heading}>
-            <span className={style.icon}>
-              <Cpu size={20} />
-            </span>
-            <div>
-              <h3 id="performance-title">Wydajność</h3>
-              <p>Więcej miejsca na Twoją przygodę.</p>
-            </div>
-            <span className={style.badge}>{draft.ram / 1024} GB</span>
-          </div>
-          <label className={style.label} htmlFor="ram">
-            Pamięć dla Minecrafta <span>Maksymalny RAM</span>
-          </label>
-          <input
-            id="ram"
-            className={style.range}
-            type="range"
-            min={snapshot.memory.min}
-            max={snapshot.memory.max}
-            step={snapshot.memory.step}
-            value={draft.ram}
-            onChange={(event) => change({ ram: Number(event.target.value) })}
-          />
-          <div className={style.rangeLabels}>
-            <span>{snapshot.memory.min / 1024} GB</span>
-            <span>{snapshot.memory.max / 1024} GB</span>
-          </div>
-          <div className={style.presets}>
-            {[2048, 4096, 6144, 8192]
-              .filter((value) => value <= snapshot.memory.max)
-              .map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={draft.ram === value}
-                  onClick={() => change({ ram: value })}
-                >
-                  {value / 1024} GB
-                </button>
-              ))}
-          </div>
-          <p className={style.hint}>
-            Limit uwzględnia pamięć komputera i zostawia co najmniej 2 GB dla systemu, jeśli to
-            możliwe.
+      <div className={style.content} key={section}>
+        {snapshot.settingsWarning && (
+          <p className={style.notice} role="alert">
+            {snapshot.settingsWarning}
           </p>
-        </section>
-        <section
-          hidden={section !== 'files'}
-          className={style.section}
-          aria-labelledby="files-title"
-        >
-          <div className={style.heading}>
-            <span className={style.icon}>
-              <FolderOpen size={20} />
-            </span>
-            <div>
-              <h3 id="files-title">Pliki gry</h3>
-              <p>Minecraft i Java w wybranym miejscu.</p>
-            </div>
-          </div>
-          <label className={style.label} htmlFor="installation-directory">
-            Miejsce instalacji
-          </label>
-          <div className={style.pathRow}>
-            <input
-              id="installation-directory"
-              readOnly
-              value={draft.installationDirectory}
-              title={draft.installationDirectory}
+        )}
+        {busy && (
+          <p className={style.notice} role="status">
+            Ustawienia możesz zmienić po zakończeniu instalacji i zamknięciu gry.
+          </p>
+        )}
+        {section === 'developer' && (
+          <>
+            {dirty && (
+              <p className={style.notice}>
+                Najpierw zapisz zmiany pozostałych ustawień, aby zmienić tryb lub wygenerować
+                paczkę.
+              </p>
+            )}
+            <DeveloperSettings
+              enabled={snapshot.settings.developerMode}
+              installationDirectory={snapshot.settings.installationDirectory}
+              disabled={pending || busy || dirty}
+              updateSettings={onDeveloperUpdate}
             />
-            <button type="button" onClick={() => void chooseDirectory()}>
-              Zmień folder
+          </>
+        )}
+        <fieldset
+          disabled={pending || busy}
+          className={style.fields}
+          hidden={section === 'developer'}
+        >
+          <section
+            hidden={section !== 'performance'}
+            className={style.section}
+            aria-labelledby="performance-title"
+          >
+            <div className={style.heading}>
+              <span className={style.icon}>
+                <Cpu size={20} />
+              </span>
+              <div>
+                <h3 id="performance-title">Wydajność</h3>
+                <p>Więcej miejsca na Twoją przygodę.</p>
+              </div>
+              <span className={style.badge}>{draft.ram / 1024} GB</span>
+            </div>
+            <label className={style.label} htmlFor="ram">
+              Pamięć dla Minecrafta <span>Maksymalny RAM</span>
+            </label>
+            <input
+              id="ram"
+              className={style.range}
+              type="range"
+              min={snapshot.memory.min}
+              max={snapshot.memory.max}
+              step={snapshot.memory.step}
+              value={draft.ram}
+              onChange={(event) => change({ ram: Number(event.target.value) })}
+            />
+            <div className={style.rangeLabels}>
+              <span>{snapshot.memory.min / 1024} GB</span>
+              <span>{snapshot.memory.max / 1024} GB</span>
+            </div>
+            <div className={style.presets}>
+              {[2048, 4096, 6144, 8192]
+                .filter((value) => value <= snapshot.memory.max)
+                .map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={draft.ram === value}
+                    onClick={() => change({ ram: value })}
+                  >
+                    {value / 1024} GB
+                  </button>
+                ))}
+            </div>
+            <p className={style.hint}>
+              Limit uwzględnia pamięć komputera i zostawia co najmniej 2 GB dla systemu, jeśli to
+              możliwe.
+            </p>
+          </section>
+          <section
+            hidden={section !== 'files'}
+            className={style.section}
+            aria-labelledby="files-title"
+          >
+            <div className={style.heading}>
+              <span className={style.icon}>
+                <FolderOpen size={20} />
+              </span>
+              <div>
+                <h3 id="files-title">Pliki gry</h3>
+              </div>
+            </div>
+            <label className={style.label} htmlFor="installation-directory">
+              Miejsce instalacji
+            </label>
+            <div className={style.pathRow}>
+              <input
+                id="installation-directory"
+                readOnly
+                value={draft.installationDirectory}
+                title={draft.installationDirectory}
+              />
+              <button type="button" onClick={() => void chooseDirectory()}>
+                Zmień folder
+              </button>
+            </div>
+            <button className={style.link} type="button" onClick={() => void openDirectory()}>
+              <FolderOpen size={15} /> Folder gry
             </button>
-          </div>
-          <p className={style.hint}>
-            Pliki gry: instances / {snapshot.settings.developerMode ? 'developer' : 'main'} / game w
-            wybranym folderze.
-          </p>
-          <button className={style.link} type="button" onClick={() => void openDirectory()}>
-            <FolderOpen size={15} /> Otwórz zapisany folder gry
-          </button>
-          {directoryChanged && (
-            <p className={style.notice}>
-              <Info size={16} /> Po zapisaniu gra będzie używać nowego miejsca. Stare pliki i światy
-              pozostaną w poprzednim folderze — nie przenosimy ich automatycznie. Brakujące pliki
-              zostaną pobrane przy uruchomieniu.
-            </p>
-          )}
-        </section>
-        <section
-          hidden={section !== 'window'}
-          className={style.section}
-          aria-labelledby="window-title"
-        >
-          <div className={style.heading}>
-            <span className={style.icon}>
-              <Monitor size={20} />
-            </span>
-            <div>
-              <h3 id="window-title">Okno gry</h3>
-              <p>Tak, jak lubisz grać.</p>
+            {directoryChanged && (
+              <p className={style.notice}>
+                <Info size={16} /> Zapisz zmianę folderu. Dotychczasowe pliki i światy pozostaną w
+                starym miejscu.
+              </p>
+            )}
+            <div className={style.userMods}>
+              <div className={style.toggleRow}>
+                <span>
+                  <span id="user-mods-label">Własne mody</span>
+                  <small>Dodaj pliki .jar w folderze poniżej.</small>
+                </span>
+                <input
+                  id="user-mods-enabled"
+                  type="checkbox"
+                  role="switch"
+                  aria-labelledby="user-mods-label"
+                  checked={draft.userModsEnabled ?? true}
+                  onChange={(event) => change({ userModsEnabled: event.target.checked })}
+                />
+              </div>
+              <button
+                className={style.folderButton}
+                type="button"
+                disabled={directoryChanged}
+                onClick={() => void openUserMods()}
+              >
+                <FolderOpen size={17} /> Folder własnych modów
+              </button>
             </div>
-          </div>
-          <label className={style.toggleRow} htmlFor="fullscreen">
-            <span>
-              Uruchamiaj na pełnym ekranie
-              <small>Zmiany obowiązują przy następnym uruchomieniu.</small>
-            </span>
-            <input
-              id="fullscreen"
-              type="checkbox"
-              role="switch"
-              checked={draft.fullscreen}
-              onChange={(event) => change({ fullscreen: event.target.checked })}
-            />
-          </label>
-          <div className={style.dimensions}>
-            <label htmlFor="window-width">
-              Szerokość <span>px</span>
+          </section>
+          <section
+            hidden={section !== 'window'}
+            className={style.section}
+            aria-labelledby="window-title"
+          >
+            <div className={style.heading}>
+              <span className={style.icon}>
+                <Monitor size={20} />
+              </span>
+              <div>
+                <h3 id="window-title">Okno gry</h3>
+                <p>Tak, jak lubisz grać.</p>
+              </div>
+            </div>
+            <div className={style.toggleRow}>
+              <span>
+                <span id="fullscreen-label">Uruchamiaj na pełnym ekranie</span>
+                <small>Zmiany obowiązują przy następnym uruchomieniu.</small>
+              </span>
               <input
-                id="window-width"
-                type="number"
-                min={854}
-                max={7680}
-                disabled={draft.fullscreen}
-                value={draft.windowWidth || ''}
-                onChange={(event) => change({ windowWidth: Number(event.target.value) })}
+                id="fullscreen"
+                type="checkbox"
+                role="switch"
+                aria-labelledby="fullscreen-label"
+                checked={draft.fullscreen}
+                onChange={(event) => change({ fullscreen: event.target.checked })}
               />
-            </label>
-            <span aria-hidden="true">×</span>
-            <label htmlFor="window-height">
-              Wysokość <span>px</span>
-              <input
-                id="window-height"
-                type="number"
-                min={480}
-                max={4320}
-                disabled={draft.fullscreen}
-                value={draft.windowHeight || ''}
-                onChange={(event) => change({ windowHeight: Number(event.target.value) })}
-              />
-            </label>
-          </div>
-          {!valid && (
-            <p className={style.notice} role="alert">
-              Podaj szerokość 854–7680 px i wysokość 480–4320 px.
-            </p>
-          )}
-        </section>
-      </fieldset>
+            </div>
+            <div className={style.dimensions}>
+              <label htmlFor="window-width">
+                Szerokość <span>px</span>
+                <input
+                  id="window-width"
+                  type="number"
+                  min={854}
+                  max={7680}
+                  disabled={draft.fullscreen}
+                  value={draft.windowWidth || ''}
+                  onChange={(event) => change({ windowWidth: Number(event.target.value) })}
+                />
+              </label>
+              <span aria-hidden="true">×</span>
+              <label htmlFor="window-height">
+                Wysokość <span>px</span>
+                <input
+                  id="window-height"
+                  type="number"
+                  min={480}
+                  max={4320}
+                  disabled={draft.fullscreen}
+                  value={draft.windowHeight || ''}
+                  onChange={(event) => change({ windowHeight: Number(event.target.value) })}
+                />
+              </label>
+            </div>
+            {!valid && (
+              <p className={style.notice} role="alert">
+                Podaj szerokość 854–7680 px i wysokość 480–4320 px.
+              </p>
+            )}
+          </section>
+        </fieldset>
+        {message && (
+          <p role={failed ? 'alert' : 'status'} className={failed ? style.notice : style.success}>
+            {message}
+          </p>
+        )}
+      </div>
       <footer className={style.footer} hidden={section === 'developer' && !dirty}>
         <div>
           <span className={style.saveState}>
@@ -334,11 +370,6 @@ export function Settings({
           {pending ? 'Proszę czekać…' : 'Zapisz zmiany'}
         </Button>
       </footer>
-      {message && (
-        <p role={failed ? 'alert' : 'status'} className={failed ? style.notice : style.success}>
-          {message}
-        </p>
-      )}
     </div>
   )
 }

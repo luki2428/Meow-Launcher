@@ -16,6 +16,7 @@ export const preferencesSchema = z
       ),
     windowWidth: z.number().int().min(854).max(7680),
     windowHeight: z.number().int().min(480).max(4320),
-    fullscreen: z.boolean()
+    fullscreen: z.boolean(),
+    userModsEnabled: z.boolean().default(true)
   })
   .strict()

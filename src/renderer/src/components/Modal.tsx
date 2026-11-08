@@ -4,11 +4,13 @@ import style from './Modal.module.scss'
 export function Modal({
   title,
   compact = false,
+  fixedHeight = false,
   onClose,
   children
 }: {
   title: string
   compact?: boolean
+  fixedHeight?: boolean
   onClose: () => void
   children: ReactNode
 }): React.JSX.Element {
@@ -26,7 +28,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className={`${style.dialog} ${compact ? style.compact : ''}`}
+      className={`${style.dialog} ${compact ? style.compact : ''} ${fixedHeight ? style.fixedHeight : ''}`}
       aria-labelledby={titleId}
       onCancel={onClose}
     >

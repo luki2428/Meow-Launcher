@@ -17,11 +17,12 @@ export function trustedUrl(value: string, hosts: readonly string[]): URL {
 export async function trustedFetch(
   value: string,
   hosts: readonly string[],
-  signal: AbortSignal
+  signal: AbortSignal,
+  headers?: Readonly<Record<string, string>>
 ): Promise<Response> {
   let url = trustedUrl(value, hosts)
   for (let redirects = 0; redirects < 6; redirects++) {
-    const response = await fetch(url, { redirect: 'manual', signal })
+    const response = await fetch(url, { redirect: 'manual', signal, headers })
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       await response.body?.cancel()
       url = trustedUrl(new URL(response.headers.get('location') ?? '', url).href, hosts)
@@ -41,12 +42,14 @@ export async function trustedFetch(
 export async function fetchJson(
   url: string,
   hosts: readonly string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  headers?: Readonly<Record<string, string>>
 ): Promise<unknown> {
   const response = await trustedFetch(
     url,
     hosts,
-    AbortSignal.any([AbortSignal.timeout(30_000), ...(signal ? [signal] : [])])
+    AbortSignal.any([AbortSignal.timeout(30_000), ...(signal ? [signal] : [])]),
+    headers
   )
   const chunks: Uint8Array[] = []
   let size = 0
@@ -64,7 +67,8 @@ export async function downloadVerified(
   checksum: string,
   size: number | undefined,
   progress: (percent: number, bytesPerSecond: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  headers?: Readonly<Record<string, string>>
 ): Promise<void> {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -72,7 +76,8 @@ export async function downloadVerified(
       const response = await trustedFetch(
         url,
         hosts,
-        AbortSignal.any([AbortSignal.timeout(600_000), ...(signal ? [signal] : [])])
+        AbortSignal.any([AbortSignal.timeout(600_000), ...(signal ? [signal] : [])]),
+        headers
       )
       const file = await open(destination + '.tmp', 'w')
       try {

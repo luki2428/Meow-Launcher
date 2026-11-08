@@ -4,6 +4,7 @@ export interface LauncherSettings {
   windowWidth: number
   windowHeight: number
   fullscreen: boolean
+  userModsEnabled: boolean
   developerMode: boolean
   accounts: LauncherAccount[]
   selectedAccount: string | null
@@ -12,7 +13,7 @@ export interface LauncherSettings {
 export type GamePreferences = Pick<
   LauncherSettings,
   'ram' | 'installationDirectory' | 'windowWidth' | 'windowHeight' | 'fullscreen'
->
+> & { userModsEnabled?: boolean }
 
 export interface OfflineAccount {
   id: string
@@ -52,6 +53,7 @@ export interface LauncherAPI {
   savePreferences(preferences: GamePreferences): Promise<Result<LauncherSettings>>
   chooseInstallationDirectory(): Promise<Result<string | null>>
   openGameDirectory(): Promise<Result<void>>
+  openUserModsDirectory(): Promise<Result<void>>
   getDeveloperPack(): Promise<Result<import('./developer').DeveloperPackInfo>>
   generateDeveloperPack(
     options: import('./developer').DeveloperPackOptions

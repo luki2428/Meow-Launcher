@@ -17,6 +17,7 @@ export const IPC = {
   savePreferences: 'launcher:save-preferences',
   chooseInstallationDirectory: 'launcher:choose-installation-directory',
   openGameDirectory: 'launcher:open-game-directory',
+  openUserModsDirectory: 'launcher:open-user-mods-directory',
   getDeveloperPack: 'developer:get-pack',
   generateDeveloperPack: 'developer:generate-pack',
   setDeveloperMode: 'developer:set-mode',

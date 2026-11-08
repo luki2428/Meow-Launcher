@@ -1,6 +1,42 @@
 .settings {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
   gap: 1.6rem;
+}
+.settings > :not(.content) {
+  flex-shrink: 0;
+}
+.content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-right: 0.4rem;
+}
+.userMods {
+  display: grid;
+  gap: 1.4rem;
+  border-top: 1px solid #443c50;
+  margin-top: 1.8rem;
+  padding-top: 1.8rem;
+}
+.folderButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  width: fit-content;
+  padding: 1rem 1.4rem;
+  border: 1px solid #83649f;
+  border-radius: 0.8rem;
+  color: #e4cfff;
+  background: #b18beb22;
+  font-size: 1.2rem;
+}
+.folderButton:hover:not(:disabled) {
+  background: #b18beb35;
 }
 .intro {
   display: flex;
@@ -168,7 +204,6 @@
   align-items: center;
   gap: 1.6rem;
   font-size: 1.3rem;
-  cursor: pointer;
 }
 .toggleRow small,
 .footer small {

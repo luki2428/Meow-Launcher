@@ -95,13 +95,15 @@ export function DeveloperSettings({
         </div>
       </div>
       <fieldset className={style.fields} disabled={disabled || pending}>
-        <label className={style.toggleRow} htmlFor="developer-mode">
+        <div className={style.toggleRow}>
           <span>
-            Tryb deweloperski<small>GRAJ używa lokalnego manifestu i osobnej instancji.</small>
+            <span id="developer-mode-label">Tryb deweloperski</span>
+            <small>GRAJ używa lokalnego manifestu i osobnej instancji.</small>
           </span>
           <input
             id="developer-mode"
             role="switch"
+            aria-labelledby="developer-mode-label"
             type="checkbox"
             checked={enabled}
             disabled={!enabled && (!info?.exists || !!info.error)}
@@ -112,7 +114,7 @@ export function DeveloperSettings({
               )
             }
           />
-        </label>
+        </div>
         <div className={style.developerMeta}>
           <span>
             Minecraft <strong>1.21.1</strong>

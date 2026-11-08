@@ -10,6 +10,7 @@ import { useLauncher } from './hooks/useLauncher'
 import { Home } from './pages/Home'
 import { Settings } from './pages/Settings'
 import style from './App.module.scss'
+import logo from '../../../resources/branding/meow-paw.svg'
 
 function App(): React.JSX.Element {
   const { snapshot, error, reload, updateSettings } = useLauncher()
@@ -31,9 +32,7 @@ function App(): React.JSX.Element {
     <div className={style.appShell}>
       <header className={style.header}>
         <div className={style.brand}>
-          <span className={style.logo} aria-hidden="true">
-            m.
-          </span>
+          <img className={style.logo} src={logo} alt="" aria-hidden="true" />
           <span>
             meow<span className={style.brandSub}>MINECRAFT LAUNCHER</span>
           </span>
@@ -132,6 +131,7 @@ function App(): React.JSX.Element {
                 : 'Dołącz do gry'
           }
           compact={modal === 'accounts'}
+          fixedHeight={modal === 'settings'}
           onClose={() => setModal(null)}
         >
           {modal === 'community' ? (

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Meow Launcher — kocia łapka</title>
+  <rect x="12" y="12" width="232" height="232" rx="64" fill="#A487F5"/>
+  <rect x="24" y="24" width="208" height="208" rx="53" stroke="#D5C4FF" stroke-width="3"/>
+  <g stroke="#302340" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M99 139C88 144 71 160 75 174C79 188 94 188 108 183C121 178 131 178 145 183C160 189 176 185 179 172C182 159 167 146 157 139C146 131 144 113 128 113C113 113 111 132 99 139Z"/>
+    <path d="M81 109C87 119 86 130 78 133C70 137 61 130 57 120C53 110 54 99 61 97C69 94 77 100 81 109Z"/>
+    <path d="M117 83C119 96 115 107 106 108C97 109 91 99 89 87C87 75 91 64 99 63C108 62 115 71 117 83Z"/>
+    <path d="M164 85C162 98 155 107 146 105C138 103 136 92 139 80C142 68 149 60 157 63C165 65 167 74 164 85Z"/>
+    <path d="M197 120C192 131 183 137 175 132C168 128 169 117 174 107C179 98 188 93 195 98C202 102 202 111 197 120Z"/>
+  </g>
+  <g stroke="#302340" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M53 55Q53 66 43 68Q54 68 56 79Q56 68 66 65Q55 65 53 55Z" fill="#E8DEFF"/>
+    <path d="M191 177Q191 187 182 189Q192 189 194 199Q194 189 203 187Q193 187 191 177Z" fill="#E8DEFF"/>
+  </g>
+</svg>
+

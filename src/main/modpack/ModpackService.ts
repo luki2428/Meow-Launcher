@@ -8,6 +8,7 @@ import { downloadVerified, fetchJson, trustedUrl } from '../shared/network'
 import type { InstanceConfig } from '../shared/validation'
 import { manifestSchema, type ManagedFile, type PackManifest } from './manifest'
 import { ModpackStore } from './ModpackStore'
+import { CurseForgeService } from './CurseForgeService'
 
 type Report = (progress: LauncherProgress) => void
 const key = (file: ManagedFile): string => file.path.toLowerCase()
@@ -42,7 +43,9 @@ export class ModpackService {
         await fetchJson(source.manifestUrl, source.allowedHosts, signal)
       )
       // Validate all URLs before touching any game files, including unchanged entries.
-      for (const file of manifest.files) trustedUrl(file.url, source.allowedHosts)
+      for (const file of manifest.files) {
+        if (file.url) trustedUrl(file.url, source.allowedHosts)
+      }
       return manifest
     } catch (error) {
       signal?.throwIfAborted()
@@ -110,9 +113,12 @@ export class ModpackService {
         await this.store.checked(path + '.tmp')
         staged.push({ file, path })
         log.info('Modpack: downloading', file.path)
+        const source = file.curseforge
+          ? await new CurseForgeService().resolve(file.curseforge, signal)
+          : { url: file.url!, hosts: config.modpack.allowedHosts, headers: undefined }
         await downloadVerified(
-          file.url,
-          config.modpack.allowedHosts,
+          source.url,
+          source.hosts,
           path,
           file.sha256,
           file.size,
@@ -124,7 +130,8 @@ export class ModpackService {
               progress,
               bytesPerSecond
             }),
-          signal
+          signal,
+          source.headers
         )
       }
       signal?.throwIfAborted()

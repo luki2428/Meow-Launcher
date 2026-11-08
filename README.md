@@ -45,6 +45,7 @@ Zamiast uniwersalnej platformy pokroju Prism Launchera: jeden przycisk **GRAJ**,
 - ⚙️ **Ustawienia** — RAM dopasowany do pamięci komputera, rozmiar okna / pełny ekran, folder instalacji.
 - 📊 **Postęp na żywo** — stan instalacji i procesu gry przesyłany z Main do UI.
 - 📦 **Aktualizacja paczki przed grą** — manifest HTTPS, pobieranie brakujących / zmienionych plików, SHA-256, ochrona lokalnych konfiguracji, postęp i anulowanie pobierania.
+- 🧩 **Własne mody** — osobny folder `user-mods`, automatyczna synchronizacja dodatków i możliwość ich wyłączenia do diagnozowania problemów.
 - 📝 **Logi** — logi launchera i filtrowany strumień gry, bez tokenów i danych logowania.
 
 <details>
@@ -134,6 +135,16 @@ app.getPath('userData')/
 ```
 
 Folder instalacji można zmienić w **Ustawienia → Pliki gry**. Launcher nie nadpisuje światów, screenshotów, `options.txt` ani ustawień modów.
+
+### Własne mody klienta
+
+W **Ustawienia → Pliki gry → Otwórz zapisany folder własnych modów** dodaj pliki `.jar` bezpośrednio do `instances/main/user-mods` (lub `instances/developer/user-mods` w trybie deweloperskim). Przy kolejnym uruchomieniu launcher kopiuje dodatki do `game/mods`. Zmienione dodatki są aktualizowane, a usunięte z `user-mods` tracą swoją kopię w grze. Oryginały pozostają poza katalogiem zarządzanym przez paczkę.
+
+Wyłącz **Własne mody**, zapisz ustawienia i kliknij **GRAJ**, aby uruchomić grę bez tych dodatków. Wyłączenie nie usuwa oryginałów ani modów paczki. Ręcznie dodane pliki w `game/mods` pozostają poza tym mechanizmem.
+
+Rejestr `user-mods-state.json` zapisuje nazwy i SHA-256 kopii. Launcher usuwa tylko niezmienione kopie z tego rejestru; pliki przejęte przez manifest paczki są chronione. Ręcznie zmieniona kopia zatrzymuje synchronizację z komunikatem, zamiast zostać usunięta. Nie edytuj rejestru ręcznie.
+
+Kolizje nazw plików oraz powtórzone identyfikatory z `fabric.mod.json` i zwykłych sekcji `[[mods]]` w metadanych Forge/NeoForge blokują start przed zmianą kopii. Analiza nie obejmuje zagnieżdżonych JAR-ów ani pełnej składni TOML. Nie potwierdza zgodności wersji, zależności czy działania wyłącznie po stronie klienta — dodatki dobierz do Minecrafta i loadera paczki. Czysty Minecraft bez loadera nie obsługuje dodatków.
 
 ### Konfiguracja instancji
 

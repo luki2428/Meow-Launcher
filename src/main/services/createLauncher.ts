@@ -15,6 +15,7 @@ import { MinecraftLauncherAdapter } from '../minecraft/MinecraftLauncherAdapter'
 import { MinecraftService } from '../minecraft/MinecraftService'
 import { DeveloperPackService } from './DeveloperPackService'
 import { ModpackService } from '../modpack/ModpackService'
+import { UserModsService } from '../modpack/UserModsService'
 
 export function createLauncher(): LauncherService {
   const directory = app.getPath('userData')
@@ -50,7 +51,9 @@ export function createLauncher(): LauncherService {
     new MinecraftInstallerService(),
     new MinecraftLauncherAdapter(processes, () => settings.getSettings()),
     processes,
-    modpack
+    modpack,
+    new UserModsService(instances),
+    () => settings.getSettings().userModsEnabled
   )
   const launcher = new LauncherService(
     app.getVersion(),

@@ -11,6 +11,7 @@ import type { GameProcessService } from './GameProcessService'
 import { launchSchema } from '../shared/validation'
 import { LauncherError, safeError } from '../shared/LauncherError'
 import type { ModpackService } from '../modpack/ModpackService'
+import type { UserModsService } from '../modpack/UserModsService'
 
 export class MinecraftService {
   readonly events = new EventEmitter()
@@ -27,7 +28,9 @@ export class MinecraftService {
     >,
     private readonly adapter: Pick<MinecraftLauncherAdapter, 'launch'>,
     private readonly processes: Pick<GameProcessService, 'running'>,
-    private readonly modpack?: Pick<ModpackService, 'check' | 'synchronize'>
+    private readonly modpack?: Pick<ModpackService, 'check' | 'synchronize'>,
+    readonly userMods?: Pick<UserModsService, 'directory' | 'synchronize'>,
+    private readonly userModsEnabled: () => boolean = () => true
   ) {}
   getState(): GameSnapshot {
     return structuredClone(this.snapshot)
@@ -134,6 +137,12 @@ export class MinecraftService {
       signal.throwIfAborted()
       signal.throwIfAborted()
       const session = await this.auth.getValidMinecraftSession(options.accountId)
+      await this.userMods?.synchronize(
+        this.userModsEnabled(),
+        this.report,
+        signal,
+        config.loader.type !== 'vanilla'
+      )
       signal.throwIfAborted()
       this.stage('launching', 'launching', 'Uruchamianie Minecraft…')
       log.info('Minecraft: launch')

@@ -87,6 +87,61 @@ test('installs, reuses SHA-256 verified files, repairs corruption even at the sa
   assert.equal(await readFile(join(f.game, 'mods/a.jar'), 'utf8'), 'a')
 })
 
+test('CurseForge installation verifies SHA-256, reuses files and confines CDN credentials', async (t) => {
+  const f = await fixture(t)
+  const oldKey = process.env.CURSEFORGE_API_KEY
+  process.env.CURSEFORGE_API_KEY = 'test-key'
+  t.after(() => {
+    if (oldKey === undefined) delete process.env.CURSEFORGE_API_KEY
+    else process.env.CURSEFORGE_API_KEY = oldKey
+  })
+  const remote = manifest('cf-1', [
+    { path: 'mods/cf.jar', sha256: sha('mod'), curseforge: { projectId: 12, fileId: 34 } }
+  ])
+  let calls = 0
+  let corrupt = false
+  let redirect = false
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(String(input))
+    if (url.hostname === 'pack.example') {
+      assert.equal(new Headers(options?.headers).has('x-api-key'), false)
+      return Response.json(remote)
+    }
+    calls++
+    assert.equal(new Headers(options?.headers).get('x-api-key'), 'test-key')
+    if (url.pathname === '/v1/mods/12')
+      return Response.json({ data: { id: 12, gameId: 432, allowModDistribution: true } })
+    if (url.pathname === '/v1/mods/12/files/34')
+      return Response.json({
+        data: {
+          id: 34,
+          modId: 12,
+          gameId: 432,
+          isAvailable: true,
+          downloadUrl: 'https://edge.forgecdn.net/files/mod.jar'
+        }
+      })
+    assert.equal(url.hostname, 'edge.forgecdn.net')
+    if (redirect)
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://pack.example/stolen-key' }
+      })
+    return new Response(corrupt ? 'bad' : 'mod')
+  }
+  await f.update(remote)
+  assert.equal(await readFile(join(f.game, 'mods/cf.jar'), 'utf8'), 'mod')
+  assert.equal(calls, 3)
+  await f.update(remote)
+  assert.equal(calls, 3)
+  await writeFile(join(f.game, 'mods/cf.jar'), 'local')
+  corrupt = true
+  await assert.rejects(f.update(remote), { code: 'CHECKSUM_MISMATCH' })
+  assert.equal(await readFile(join(f.game, 'mods/cf.jar'), 'utf8'), 'local')
+  redirect = true
+  await assert.rejects(f.update(remote), { code: 'INVALID_URL' })
+})
+
 test('updates changed files and removes only previously managed obsolete files', async (t) => {
   const f = await fixture(t)
   await f.update()

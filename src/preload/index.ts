@@ -32,6 +32,7 @@ const launcher: LauncherAPI = {
   savePreferences: (preferences) => ipcRenderer.invoke(IPC.savePreferences, preferences),
   chooseInstallationDirectory: () => ipcRenderer.invoke(IPC.chooseInstallationDirectory),
   openGameDirectory: () => ipcRenderer.invoke(IPC.openGameDirectory),
+  openUserModsDirectory: () => ipcRenderer.invoke(IPC.openUserModsDirectory),
   getDeveloperPack: () => ipcRenderer.invoke(IPC.getDeveloperPack),
   generateDeveloperPack: (options) => ipcRenderer.invoke(IPC.generateDeveloperPack, options),
   setDeveloperMode: (enabled) => ipcRenderer.invoke(IPC.setDeveloperMode, enabled),

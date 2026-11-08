@@ -16,7 +16,7 @@ export function createWindow(launcher: LauncherService): BrowserWindow {
     backgroundColor: '#1b1a20',
     show: false,
     autoHideMenuBar: true,
-    ...(process.platform === 'linux' ? { icon } : {}),
+    icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

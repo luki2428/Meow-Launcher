@@ -5,6 +5,7 @@ import { IPC } from '../../shared/ipc'
 import type { LauncherService } from '../services/LauncherService'
 import { LauncherError, result } from '../shared/LauncherError'
 import { preferencesSchema } from '../services/GamePreferences'
+import { z } from 'zod'
 
 export function registerSettingsHandlers(
   window: BrowserWindow,
@@ -12,6 +13,18 @@ export function registerSettingsHandlers(
   launcher: LauncherService
 ): void {
   let chosenDirectory: string | null = null
+  ipcMain.handle(IPC.openUserModsDirectory, (event, ...args: unknown[]) => {
+    assertSender(event)
+    return result(async () => {
+      z.tuple([]).parse(args)
+      const path = await launcher.minecraft.userMods?.directory()
+      if (!path || (await shell.openPath(path)))
+        throw new LauncherError(
+          'OPEN_DIRECTORY_FAILED',
+          'Nie udało się otworzyć folderu własnych modów.'
+        )
+    })
+  })
   ipcMain.handle(IPC.chooseInstallationDirectory, (event) => {
     assertSender(event)
     return result(async () => {

@@ -36,3 +36,13 @@
 .compact {
   width: min(46rem, calc(100vw - 4rem));
 }
+
+.fixedHeight[open] {
+  display: flex;
+  flex-direction: column;
+  height: min(64rem, calc(100dvh - 6rem));
+  overflow: hidden;
+}
+.fixedHeight .header {
+  flex-shrink: 0;
+}

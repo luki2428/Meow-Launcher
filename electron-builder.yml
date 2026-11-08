@@ -14,6 +14,7 @@ files:
 asarUnpack:
   - resources/**
 win:
+  icon: build/icon.ico
   target: nsis
   executableName: meowlauncher
 nsis:
@@ -22,11 +23,13 @@ nsis:
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
+  icon: build/icon.icns
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:
+  icon: build/icon.png
   target:
     - AppImage
     - deb

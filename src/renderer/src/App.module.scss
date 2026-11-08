@@ -24,12 +24,8 @@
 .logo {
   width: 4.4rem;
   height: 4.4rem;
-  display: grid;
-  place-items: center;
-  background: #a487f5;
-  color: #211a35;
-  border-radius: 1.3rem;
-  font-size: 3.1rem;
+  display: block;
+  flex-shrink: 0;
 }
 .brandSub {
   display: block;

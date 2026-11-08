@@ -35,6 +35,7 @@ export class SettingsService {
       windowWidth: 1280,
       windowHeight: 720,
       fullscreen: false,
+      userModsEnabled: true,
       developerMode: false
     }
     if (!existsSync(this.path)) return
@@ -86,7 +87,8 @@ export class SettingsService {
           'installationDirectory' in data ? data.installationDirectory : directory,
         windowWidth: 'windowWidth' in data ? data.windowWidth : 1280,
         windowHeight: 'windowHeight' in data ? data.windowHeight : 720,
-        fullscreen: 'fullscreen' in data ? data.fullscreen : false
+        fullscreen: 'fullscreen' in data ? data.fullscreen : false,
+        userModsEnabled: 'userModsEnabled' in data ? data.userModsEnabled : true
       })
       const developerMode = 'developerMode' in data ? data.developerMode : false
       if (typeof developerMode !== 'boolean') throw new Error('Invalid developer mode')

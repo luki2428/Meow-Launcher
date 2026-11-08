@@ -37,15 +37,27 @@ export const manifestSchema = z
     loader: instanceSchema.shape.loader,
     files: z
       .array(
-        managedFileSchema.extend({
-          url: z.string().url().max(2048),
-          size: z
-            .number()
-            .int()
-            .nonnegative()
-            .max(2 * 1024 ** 3)
-            .optional()
-        })
+        managedFileSchema
+          .extend({
+            url: z.string().url().max(2048).optional(),
+            curseforge: z
+              .object({
+                projectId: z.number().int().positive().max(2147483647),
+                fileId: z.number().int().positive().max(2147483647)
+              })
+              .strict()
+              .optional(),
+            size: z
+              .number()
+              .int()
+              .nonnegative()
+              .max(2 * 1024 ** 3)
+              .optional()
+          })
+          .refine(
+            (file) => Boolean(file.url) !== Boolean(file.curseforge),
+            'Podaj dokładnie jedno źródło: url albo curseforge'
+          )
       )
       .max(10000)
   })
