@@ -13,7 +13,7 @@ export function formatBytes(bytes: number): string {
   return `${value.toFixed(digits).replace('.', ',')} ${units[unit]}`
 }
 
-/** "84 / 148 MB" — both sides in the unit of the total. */
+/** "84 / 148 MB" - both sides in the unit of the total. */
 export function formatBytePair(done: number, total: number): string {
   const units: [string, number][] = [
     ['GB', 1024 ** 3],
@@ -32,7 +32,7 @@ export function formatSpeed(bytesPerSecond: number): string {
   return `${formatBytes(bytesPerSecond)}/s`
 }
 
-/** "~10 s", "~3 min" — rough on purpose. */
+/** "~10 s", "~3 min" - rough on purpose. */
 export function formatEta(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return ''
   if (seconds < 60) return `~${Math.max(1, Math.round(seconds))} s`

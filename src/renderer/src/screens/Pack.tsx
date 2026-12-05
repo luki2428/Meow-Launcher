@@ -67,7 +67,7 @@ export function Pack(): React.JSX.Element {
       <div className={style.columns}>
         <div>
           <h2 className={page.sectionTitle}>Mody opcjonalne</h2>
-          <p className={page.sectionLead}>Zmiany pobiorą się przy następnym kliknięciu GRAJ.</p>
+          <p className={page.sectionLead}>Pobiorą się przy następnym uruchomieniu.</p>
           <div className={style.optional}>
             {pack.optional.length === 0 && (
               <div className={page.empty}>Ta paczka nie ma modów opcjonalnych.</div>
@@ -285,8 +285,7 @@ function GameCard({ disabled }: { disabled: boolean }): React.JSX.Element {
         <span className={style.settingText}>
           Własne mody
           <span className={style.settingDetail}>
-            {pack.userMods} {plural(pack.userMods, 'plik', 'pliki', 'plików')} w user-mods,
-            nietykane przez paczkę ·{' '}
+            {pack.userMods} {plural(pack.userMods, 'plik', 'pliki', 'plików')} ·{' '}
             <button
               type="button"
               className={style.link}
@@ -309,10 +308,7 @@ function GameCard({ disabled }: { disabled: boolean }): React.JSX.Element {
         onClick={() => void run(api().open.gameDirectory())}
       >
         <FolderOpen size={18} />
-        <span className={style.settingText}>
-          Otwórz folder gry
-          <span className={style.settingDetail}>screenshots, saves, logi</span>
-        </span>
+        <span className={style.settingText}>Otwórz folder gry</span>
         <ExternalLink size={16} className={style.trailing} />
       </button>
     </div>

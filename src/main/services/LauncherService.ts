@@ -2,14 +2,17 @@ import { EventEmitter } from 'node:events'
 import { readdir } from 'node:fs/promises'
 import log from 'electron-log/main'
 import type { CommunityContent, EditionInfo, ServerStatus } from '../../shared/community'
-import type { GameSnapshot, GameState } from '../../shared/game'
+import { PREPARING_STATES, type GameSnapshot, type GameState } from '../../shared/game'
 import type { LauncherState, OptionalModGroup, PackCheck, PackInfo } from '../../shared/state'
+import type { McpClient } from '../../shared/mcp'
 import type { GamePreferences, LauncherAccount, LauncherSettings } from '../../shared/types'
 import type { AuthService } from '../auth/AuthService'
 import { unwrap } from '../auth/AccountStore'
+import type { McpServerService } from '../mcp/McpServerService'
 import type { InstanceService } from '../minecraft/InstanceService'
 import type { MinecraftService } from '../minecraft/MinecraftService'
-import type { ModpackService } from '../modpack/ModpackService'
+import type { AnyPackSource, ModpackService } from '../modpack/ModpackService'
+import type { PackStudioService } from '../modpack/PackStudioService'
 import type { UserModsService } from '../modpack/UserModsService'
 import { LauncherError, safeError } from '../shared/LauncherError'
 import type { CommunityConfig, CommunityService } from './CommunityService'
@@ -19,14 +22,7 @@ import { ServerStatusService } from './ServerStatusService'
 import { SkinService } from './SkinService'
 import type { UpdateService } from './UpdateService'
 
-const PREPARING: readonly GameState[] = [
-  'preparing',
-  'installing-java',
-  'installing-minecraft',
-  'installing-loader',
-  'updating-modpack',
-  'launching'
-]
+const PREPARING = PREPARING_STATES
 const SERVER_INTERVAL = 30_000
 const COMMUNITY_INTERVAL = 5 * 60_000
 const EMIT_DELAY = 80
@@ -42,6 +38,9 @@ export interface LauncherDependencies {
   userMods: UserModsService
   community: CommunityService
   updates: UpdateService
+  /** AI pack authoring: edits the local pack and serves it over MCP. */
+  studio: PackStudioService
+  mcp: McpServerService
   microsoftAvailable: boolean
   serverStatus?: ServerStatusService
   skins?: Pick<SkinService, 'getSkin'>
@@ -60,6 +59,7 @@ export class LauncherService {
   readonly developer: DeveloperPackService
   readonly updates: UpdateService
   readonly userMods: UserModsService
+  private readonly mcp: McpServerService
   private readonly serverStatus: ServerStatusService
   private readonly skins: Pick<SkinService, 'getSkin'>
   private config: CommunityConfig | null = null
@@ -81,10 +81,14 @@ export class LauncherService {
     this.developer = deps.developer
     this.updates = deps.updates
     this.userMods = deps.userMods
+    this.mcp = deps.mcp
     this.serverStatus = deps.serverStatus ?? new ServerStatusService()
     this.skins = deps.skins ?? new SkinService()
     deps.minecraft.events.on('state', (game: GameSnapshot) => this.onGame(game))
     deps.updates.events.on('state', () => this.changed())
+    deps.mcp.events.on('change', () => this.changed())
+    // An AI edit of the local pack shows up in the UI like any other pack change.
+    deps.studio.events.on('changed', () => void this.checkPack())
   }
 
   /** Starts background refreshes. Safe to call once after the app is ready. */
@@ -102,6 +106,7 @@ export class LauncherService {
     for (const timer of this.timers) clearInterval(timer)
     this.timers = []
     clearTimeout(this.emitTimer)
+    void this.mcp.stop()
   }
 
   get busy(): boolean {
@@ -131,7 +136,8 @@ export class LauncherService {
         developer: this.developer.enabled
       },
       game: this.minecraft.getState(),
-      update: this.updates.getState()
+      update: this.updates.getState(),
+      mcp: this.mcp.status()
     }
   }
 
@@ -159,7 +165,7 @@ export class LauncherService {
       name: 'Serwer modowany',
       status: 'active',
       playEnabled: true,
-      message: 'Kliknij GRAJ — launcher sam przygotuje Javę, Minecrafta i paczkę.'
+      message: ''
     }
   }
 
@@ -209,24 +215,21 @@ export class LauncherService {
   async checkPack(): Promise<void> {
     const run = ++this.checkRun
     const stale = (): boolean => run !== this.checkRun
-    if (this.developer.enabled) {
-      this.packCheck = { status: 'not-configured' }
-      this.packInfo = null
-      this.optional = []
-      this.changed()
-      return
-    }
     this.packCheck = { status: 'checking' }
     this.changed()
     const saved = await this.deps.modpack.saved()
     if (stale()) return
     if (saved) this.packInfo = saved.info
     try {
-      // A retry after an offline start must reach GitHub again, not reuse the failure.
-      if (!this.deps.community.loaded) await this.refreshCommunity(true)
-      if (stale()) return
-      const instance = await this.deps.instances.load('main')
-      const source = instance.modpack ?? (await this.deps.community.packSource())
+      let source: AnyPackSource | null
+      if (this.developer.enabled) source = this.developer.source()
+      else {
+        // A retry after an offline start must reach GitHub again, not reuse the failure.
+        if (!this.deps.community.loaded) await this.refreshCommunity(true)
+        if (stale()) return
+        const instance = await this.deps.instances.load('main')
+        source = instance.modpack ?? (await this.deps.community.packSource())
+      }
       if (stale()) return
       if (!source) {
         this.packCheck = { status: 'not-configured' }
@@ -390,6 +393,8 @@ export class LauncherService {
     this.assertIdle('Zamknij grę i poczekaj na zakończenie instalacji przed zmianą trybu.')
     if (enabled) this.developer.read()
     const saved = unwrap(this.settings.setDeveloperMode(enabled))
+    // The MCP server only ever edits the developer pack; it must not outlive developer mode.
+    if (!enabled) void this.mcp.stop()
     this.packInfo = null
     this.changed()
     void this.checkPack()
@@ -401,6 +406,24 @@ export class LauncherService {
     this.assertIdle('Zamknij grę i poczekaj na zakończenie instalacji przed zmianą paczki.')
     this.developer.generate(options)
     return this.setDeveloperMode(true)
+  }
+
+  startMcp(): Promise<void> {
+    return this.mcp.start()
+  }
+
+  stopMcp(): Promise<void> {
+    return this.mcp.stop()
+  }
+
+  mcpClientConfig(client: McpClient): string {
+    if (!this.developer.enabled)
+      throw new LauncherError('MCP_DEVELOPER_ONLY', 'Najpierw włącz tryb twórcy paczki.')
+    return this.mcp.clientConfig(client)
+  }
+
+  rotateMcpToken(): void {
+    this.mcp.rotateToken()
   }
 
   async checkUpdates(): Promise<void> {

@@ -5,6 +5,7 @@ import {
   Layers,
   LoaderCircle,
   Puzzle,
+  ServerOff,
   TriangleAlert,
   X
 } from 'lucide-react'
@@ -16,8 +17,12 @@ import { Pill } from '../components/ui'
 import { useApp } from '../lib/app'
 import { preparationSteps } from '../lib/dock'
 import { formatDay, loaderName, plural } from '../lib/format'
+import { pickTagline } from '../lib/taglines'
 import { useLauncher, useNow } from '../lib/launcher'
 import style from './Home.module.scss'
+
+// Picked once per launcher start, so it stays put while switching screens.
+const TAGLINE = pickTagline()
 
 const PREPARING = [
   'preparing',
@@ -53,7 +58,7 @@ export function Home(): React.JSX.Element {
         </div>
         <div className={`caps ${style.edition}`}>{edition.name}</div>
         <h1 className={`display ${style.title}`}>{edition.title}</h1>
-        <p className={style.message}>{edition.message}</p>
+        <p className={style.message}>{edition.message || TAGLINE}</p>
         {pack.info && (
           <div className={style.chips}>
             <span className={`mono ${style.chip}`}>
@@ -82,10 +87,7 @@ export function Home(): React.JSX.Element {
           </span>
           <div>
             <strong>Nie udało się sprawdzić wersji</strong>
-            <p>
-              Możesz zagrać na zainstalowanej paczce. Jeśli serwer ma już nowszą, odrzuci
-              połączenie. Konto Microsoft i tak potrzebuje internetu.
-            </p>
+            <p>Możesz grać na zainstalowanej paczce, ale serwer może jej nie przyjąć.</p>
           </div>
           <button type="button" aria-label="Zamknij" onClick={() => setOfflineHintClosed(true)}>
             <X size={16} />
@@ -127,6 +129,16 @@ function ServerPill(): React.JSX.Element {
 function PlayersLine(): React.JSX.Element | null {
   const { server } = useLauncher().state
   const sample = server.sample ?? []
+  if (server.status === 'offline')
+    return (
+      <div className={`${style.players} ${style.serverOff}`} role="status">
+        <ServerOff size={16} />
+        <span>
+          <strong>Serwer jest teraz wyłączony</strong>
+          <small>Status odświeża się co 30 s</small>
+        </span>
+      </div>
+    )
   if (server.status !== 'online' || !server.players) return null
   const others = server.players - Math.min(2, sample.length)
   const names = sample.slice(0, 2).join(', ')
@@ -158,7 +170,7 @@ function SideCard(): React.JSX.Element | null {
   if (PREPARING.includes(game.state))
     return (
       <aside className={style.card}>
-        <div className={`caps ${style.cardHeading}`}>Co się teraz dzieje</div>
+        <div className={`caps ${style.cardHeading}`}>Przygotowanie</div>
         <ol className={style.steps}>
           {preparationSteps(state).map((step) => (
             <li key={step.title} data-status={step.status}>

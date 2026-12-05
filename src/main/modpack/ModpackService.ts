@@ -22,6 +22,13 @@ import { CurseForgeService } from './CurseForgeService'
 
 type Report = (progress: LauncherProgress) => void
 export type PackSource = NonNullable<InstanceConfig['modpack']>
+/** Developer mode: the manifest is read from disk, its files still only from fixed hosts. */
+export interface LocalPackSource {
+  readonly allowedHosts: readonly string[]
+  read(): PackManifest
+}
+export type AnyPackSource = PackSource | LocalPackSource
+const isLocal = (source: AnyPackSource): source is LocalPackSource => 'read' in source
 
 /** The installed pack, recorded by the last successful synchronisation. */
 export interface SavedPack {
@@ -87,7 +94,23 @@ export class ModpackService {
     }
   }
 
-  async fetchManifest(source: PackSource, signal?: AbortSignal): Promise<PackManifest> {
+  async fetchManifest(source: AnyPackSource, signal?: AbortSignal): Promise<PackManifest> {
+    if (isLocal(source)) {
+      const manifest = source.read()
+      for (const file of manifest.files) {
+        if (!file.url) continue
+        try {
+          trustedUrl(file.url, source.allowedHosts)
+        } catch (error) {
+          throw new LauncherError(
+            'LOCAL_PACK_INVALID',
+            `Lokalny manifest zawiera niezaufany adres pliku ${file.path}.`,
+            error
+          )
+        }
+      }
+      return manifest
+    }
     try {
       const manifest = manifestSchema.parse(
         await fetchJson(source.manifestUrl, source.allowedHosts, signal)
@@ -108,7 +131,7 @@ export class ModpackService {
   }
 
   async check(
-    config: InstanceConfig,
+    config: { modpack?: AnyPackSource },
     report: Report,
     signal?: AbortSignal
   ): Promise<PackManifest | null> {
@@ -118,7 +141,7 @@ export class ModpackService {
     return this.fetchManifest(config.modpack, signal)
   }
 
-  async inspect(source: PackSource, signal?: AbortSignal): Promise<PackInspection> {
+  async inspect(source: AnyPackSource, signal?: AbortSignal): Promise<PackInspection> {
     const manifest = await this.fetchManifest(source, signal)
     const state = await this.store.read()
     const enabled = enabledGroups(manifest, this.optionalChoices())
@@ -165,7 +188,7 @@ export class ModpackService {
   }
 
   async synchronize(
-    config: InstanceConfig,
+    config: { modpack?: AnyPackSource },
     manifest: PackManifest,
     report: Report,
     signal?: AbortSignal

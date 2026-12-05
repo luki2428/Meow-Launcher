@@ -23,7 +23,7 @@ Tryb `npm run dev` nie pobiera ani nie instaluje aktualizacji.
 - Powrót z Beta na Stabilny **nie cofa wersji** (`allowDowngrade` jest zawsze wyłączone).
   Launcher zostaje na obecnej becie, aż pojawi się stabilne wydanie nowsze od niej.
 - Domyślny kanał to Stabilny. Pierwsze uruchomienie bety (także zainstalowanej na wersję stabilną)
-  zapisuje kanał Beta, chyba że gracz wcześniej sam wybrał kanał — dzięki temu tester zostaje na Becie
+  zapisuje kanał Beta, chyba że gracz wcześniej sam wybrał kanał - dzięki temu tester zostaje na Becie
   również po aktualizacji do następnej wersji stabilnej. Wybór gracza w ustawieniach zawsze ma
   pierwszeństwo.
 - W kanale Beta stabilna poprawka opublikowana po becie na chwilę „zasłania” tę betę (updater bierze
@@ -45,7 +45,7 @@ Testy (Windows, Node 24 LTS): `typecheck`, `typecheck:tests`, `lint`, `npm test`
 Zrzuty ekranów z `test:ui` są dostępne jako artefakt `zrzuty-ui` przy każdym uruchomieniu.
 
 Wydanie zawiera instalator `meowlauncher-X-setup.exe`, jego `.blockmap` oraz `latest.yml`
-(stabilne) albo `beta.yml` (beta). Stabilne ma też kopię `MeowLauncher-Setup.exe` — stały adres
+(stabilne) albo `beta.yml` (beta). Stabilne ma też kopię `MeowLauncher-Setup.exe` - stały adres
 `releases/latest/download/MeowLauncher-Setup.exe` dla strony pobierania. Wydanie powstaje jako szkic,
 dostaje wszystkie pliki i dopiero wtedy jest publikowane, więc launchery nigdy nie widzą niepełnego
 wydania. Tag wskazuje dokładnie ten commit, który przeszedł testy i został zbudowany.

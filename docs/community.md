@@ -17,7 +17,7 @@ W `launcher-config/config.json` zamień `null` na adres:
 }
 ```
 
-`host` to IP (IPv4 lub IPv6 bez nawiasów) albo nazwa DNS, bez protokołu i portu. Port jest opcjonalny, domyślnie 25565. Dla domen korzystających z SRV podaj rzeczywisty host i port docelowy. Obsługiwany jest Minecraft Java Server List Ping przez TCP, bez zewnętrznego API. Serwer musi mieć włączone `enable-status`. Status, ping, liczba graczy i lista nicków (jeśli serwer ją udostępnia) odświeżają się co 30 sekund. Brak adresu oznacza status nieznany, błąd połączenia — offline.
+`host` to IP (IPv4 lub IPv6 bez nawiasów) albo nazwa DNS, bez protokołu i portu. Port jest opcjonalny, domyślnie 25565. Dla domen korzystających z SRV podaj rzeczywisty host i port docelowy. Obsługiwany jest Minecraft Java Server List Ping przez TCP, bez zewnętrznego API. Serwer musi mieć włączone `enable-status`. Status, ping, liczba graczy i lista nicków (jeśli serwer ją udostępnia) odświeżają się co 30 sekund. Brak adresu oznacza status nieznany, błąd połączenia - offline: ekran główny pokazuje wtedy, zamiast listy graczy, że serwer jest wyłączony. GRAJ nadal działa, a gra spróbuje połączyć się z serwerem po uruchomieniu.
 
 ## Edycja
 
@@ -35,7 +35,7 @@ Nagłówek ekranu głównego i możliwość gry ustawiasz w `edition` (wszystkie
 }
 ```
 
-`status`: `active` · `maintenance` · `coming-soon` · `ended`. `playEnabled: false` blokuje przycisk GRAJ, a dok pokazuje `message` (np. przerwa techniczna).
+`status`: `active` · `maintenance` · `coming-soon` · `ended`. `playEnabled: false` blokuje przycisk GRAJ, a dok pokazuje `message` (np. przerwa techniczna). Bez `message` pod tytułem pojawia się losowy krótki tekst, inny przy każdym uruchomieniu launchera.
 
 ## Paczka
 
@@ -47,7 +47,7 @@ Nagłówek ekranu głównego i możliwość gry ustawiasz w `edition` (wszystkie
 }
 ```
 
-Manifest i wszystkie jego pliki muszą być pod HTTPS na `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com` albo `cdn.modrinth.com`. Ta lista jest wbudowana w launcher — zdalny `config.json` nie może jej rozszerzyć, więc przejęcie repozytorium z konfiguracją nie pozwala podsunąć plików z obcego serwera. `null` oznacza brak paczki (sam Minecraft z `instance.json`). Format manifestu: [modpack.md](modpack.md).
+Manifest i wszystkie jego pliki muszą być pod HTTPS na `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com` albo `cdn.modrinth.com`. Ta lista jest wbudowana w launcher - zdalny `config.json` nie może jej rozszerzyć, więc przejęcie repozytorium z konfiguracją nie pozwala podsunąć plików z obcego serwera. `null` oznacza brak paczki (sam Minecraft z `instance.json`). Format manifestu: [modpack.md](modpack.md).
 
 ## Aktualności i changelog
 

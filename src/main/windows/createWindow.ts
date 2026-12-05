@@ -59,7 +59,7 @@ export function createWindow(launcher: LauncherService): BrowserWindow {
   }
   const hideToTray = (): void => {
     tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }))
-    tray.setToolTip('Meow Launcher — Minecraft działa')
+    tray.setToolTip('Meow Launcher - Minecraft działa')
     tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Pokaż Meow Launcher', click: restore }]))
     tray.on('click', restore)
     window.hide()

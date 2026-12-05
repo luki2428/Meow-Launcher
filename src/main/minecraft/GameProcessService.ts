@@ -7,7 +7,8 @@ export function redactLine(line: string, secrets: string[]): string {
   let safe = line
   for (const secret of secrets) if (secret.length > 1) safe = safe.split(secret).join('[REDACTED]')
   return safe.replace(
-    /(Bearer\s+|(?:access[_-]?token|refresh[_-]?token|authorization|client[_-]?secret|password)\s*[:=]\s*)\S+/gi,
+    // "Authorization: Bearer x" keeps its scheme so the value after it is what gets replaced.
+    /(Bearer\s+|authorization\s*[:=]\s*(?:(?:Bearer|Basic)\s+)?|(?:access[_-]?token|refresh[_-]?token|client[_-]?secret|password)\s*[:=]\s*)\S+/gi,
     '$1[REDACTED]'
   )
 }

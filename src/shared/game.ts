@@ -9,6 +9,15 @@ export type GameState =
   | 'running'
   | 'stopped'
   | 'error'
+/** States between clicking GRAJ and the game process running. */
+export const PREPARING_STATES: readonly GameState[] = [
+  'preparing',
+  'installing-java',
+  'installing-minecraft',
+  'installing-loader',
+  'updating-modpack',
+  'launching'
+]
 export interface LauncherProgress {
   stage:
     | 'auth'

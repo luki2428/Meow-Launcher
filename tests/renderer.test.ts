@@ -10,6 +10,7 @@ import {
   formatEta,
   plural
 } from '../src/renderer/src/lib/format'
+import { pickTagline, TAGLINES } from '../src/renderer/src/lib/taglines'
 import type { LauncherState } from '../src/shared/state'
 
 const NOW = Date.UTC(2026, 11, 5, 12)
@@ -57,7 +58,15 @@ function base(patch: (state: LauncherState) => void = () => undefined): Launcher
       developer: false
     },
     game: { state: 'idle' },
-    update: { stage: 'current', message: '' }
+    update: { stage: 'current', message: '' },
+    mcp: {
+      running: false,
+      url: 'http://127.0.0.1:23565/mcp',
+      error: null,
+      lastCall: null,
+      calls: 0,
+      persistentToken: true
+    }
   }
   patch(state)
   return state
@@ -239,4 +248,34 @@ test('format: Polish units, plurals and clocks', () => {
   assert.equal(formatDay('2026-12-05', NOW), 'dziś')
   assert.equal(formatDay('2026-12-04', NOW), 'wczoraj')
   assert.equal(formatDay('2026-11-01', NOW), '01.11.2026')
+})
+
+test('taglines: short, no long dash, every line reachable', () => {
+  for (const line of TAGLINES) {
+    assert.ok(line.length > 0 && line.length <= 60, line)
+    assert.ok(!line.includes(String.fromCharCode(0x2014)), line)
+  }
+  assert.equal(
+    pickTagline(() => 0),
+    TAGLINES[0]
+  )
+  assert.equal(
+    pickTagline(() => 0.999999),
+    TAGLINES[TAGLINES.length - 1]
+  )
+  assert.equal(
+    pickTagline(() => 1),
+    TAGLINES[TAGLINES.length - 1]
+  )
+})
+
+test('dock: a blocked edition without a message still explains itself', () => {
+  const dock = deriveDock(
+    base((state) => {
+      state.edition = { ...state.edition, status: 'maintenance', playEnabled: false, message: '' }
+    }),
+    NOW
+  )
+  assert.equal(dock.title, 'Przerwa techniczna')
+  assert.equal(dock.detail, 'Zajrzyj tu później.')
 })

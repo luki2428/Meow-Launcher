@@ -62,10 +62,7 @@ export function Dock(): React.JSX.Element {
         await run(api().game.play())
         break
       case 'play-offline':
-        notify(
-          'Grasz bez sprawdzenia wersji. Jeśli serwer ma już nowszą paczkę, odrzuci połączenie.',
-          'neutral'
-        )
+        notify('Grasz bez sprawdzenia wersji paczki.', 'neutral')
         await run(api().game.play({ offlinePack: true }))
         break
       case 'check':
@@ -78,8 +75,7 @@ export function Dock(): React.JSX.Element {
         if (
           await app.confirm({
             title: 'Zamknąć Minecrafta?',
-            message:
-              'Gra zostanie zakończona natychmiast, bez zapisu. Jeśli grasz w świecie jednoosobowym, najpierw wyjdź z niego w grze.',
+            message: 'Niezapisany postęp w świecie jednoosobowym przepadnie.',
             confirm: 'Zamknij grę',
             tone: 'danger'
           })

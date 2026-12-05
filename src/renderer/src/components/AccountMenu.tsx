@@ -57,10 +57,7 @@ export function AccountMenu({ disabled }: { disabled?: boolean }): React.JSX.Ele
     setOpen(false)
     const sure = await app.confirm({
       title: `Wylogować ${selected.username}?`,
-      message:
-        selected.type === 'microsoft'
-          ? 'Launcher usunie zapisaną sesję Microsoft z tego komputera. Światy i ustawienia gry zostają.'
-          : 'Konto offline zniknie z listy. Światy i ustawienia gry zostają.',
+      message: 'Światy i ustawienia gry zostają.',
       confirm: 'Wyloguj',
       tone: 'danger'
     })
@@ -93,7 +90,7 @@ export function AccountMenu({ disabled }: { disabled?: boolean }): React.JSX.Ele
 
       {open && (
         <div className={style.menu} role="menu">
-          <div className={`caps ${style.heading}`}>Konta na tym komputerze</div>
+          <div className={`caps ${style.heading}`}>Konta</div>
           {accounts.map((account) => (
             <button
               key={account.id}
@@ -143,7 +140,7 @@ export function AccountMenu({ disabled }: { disabled?: boolean }): React.JSX.Ele
                 autoFocus
                 value={nick}
                 maxLength={16}
-                placeholder="Nick (3–16 znaków)"
+                placeholder="Nick (3-16 znaków)"
                 aria-label="Nick konta offline"
                 onChange={(event) => setNick(event.target.value.replace(/[^A-Za-z0-9_]/g, ''))}
               />

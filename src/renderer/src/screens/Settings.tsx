@@ -1,10 +1,13 @@
 import {
+  Bot,
   CircleCheck,
+  Copy,
   Download,
   FileCode2,
   Folder,
   FolderOpen,
   Info,
+  KeyRound,
   LoaderCircle,
   RefreshCw,
   Settings as SettingsIcon,
@@ -14,12 +17,13 @@ import {
   Users,
   type LucideIcon
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Avatar } from '../components/Avatar'
 import { MicrosoftLogo } from '../components/MicrosoftLogo'
 import { Button, Pill, Segmented, Toggle } from '../components/ui'
-import { useApp } from '../lib/app'
-import { api, useLauncher } from '../lib/launcher'
+import { useApp, type SettingsSection } from '../lib/app'
+import { formatAgo } from '../lib/format'
+import { api, useLauncher, useNow } from '../lib/launcher'
 import {
   DEFAULT_DEVELOPER_PACK,
   type DeveloperPackInfo,
@@ -29,14 +33,20 @@ import type { AfterLaunch, UpdateChannel } from '../../../shared/types'
 import page from './Page.module.scss'
 import style from './Settings.module.scss'
 
-type Section = 'general' | 'accounts' | 'updates' | 'developer' | 'about'
+type Section = { id: SettingsSection; label: string; icon: LucideIcon }
 
-const SECTIONS: { id: Section; label: string; icon: LucideIcon }[] = [
+const SECTIONS: Section[] = [
   { id: 'general', label: 'Ogólne', icon: SettingsIcon },
   { id: 'accounts', label: 'Konta', icon: Users },
   { id: 'updates', label: 'Aktualizacje', icon: RefreshCw },
-  { id: 'developer', label: 'Dla twórcy paczki', icon: FileCode2 },
   { id: 'about', label: 'O programie', icon: Info }
+]
+
+// Below a separator, only after Ctrl+Shift+M (or while developer mode is on, so it can be
+// switched off again).
+const DEVELOPER_SECTIONS: Section[] = [
+  { id: 'developer', label: 'Dla twórcy paczki', icon: FileCode2 },
+  { id: 'mcp', label: 'Asystent AI (MCP)', icon: Bot }
 ]
 
 const AFTER_LAUNCH: { value: AfterLaunch; label: string }[] = [
@@ -55,27 +65,37 @@ const IDLE = ['idle', 'stopped', 'error']
 
 export function Settings(): React.JSX.Element {
   const { state } = useLauncher()
-  const [section, setSection] = useState<Section>('general')
+  const app = useApp()
+  const developer = app.devTools || state.settings.developerMode
+  const hidden = !developer && DEVELOPER_SECTIONS.some((entry) => entry.id === app.settingsSection)
+  const section = hidden ? 'general' : app.settingsSection
+  const link = ({ id, label, icon: Icon }: Section): React.JSX.Element => (
+    <button
+      key={id}
+      type="button"
+      data-section={id}
+      aria-current={section === id ? 'page' : undefined}
+      onClick={() => app.openSettings(id)}
+    >
+      <Icon size={18} /> {label}
+    </button>
+  )
   return (
     <section className={page.page}>
       <header className={page.header}>
         <div>
           <h1 className={page.title}>Ustawienia</h1>
-          <p className={page.meta}>Meow Launcher {state.version} · zapisywane automatycznie</p>
         </div>
       </header>
       <div className={style.layout}>
         <nav className={style.nav} aria-label="Sekcje ustawień">
-          {SECTIONS.map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              aria-current={section === id ? 'page' : undefined}
-              onClick={() => setSection(id)}
-            >
-              <Icon size={18} /> {label}
-            </button>
-          ))}
+          {SECTIONS.map(link)}
+          {developer && (
+            <>
+              <hr className={style.separator} />
+              {DEVELOPER_SECTIONS.map(link)}
+            </>
+          )}
         </nav>
         <div className={style.panel}>
           {section === 'general' && (
@@ -90,13 +110,12 @@ export function Settings(): React.JSX.Element {
               <UpdateCard />
               <ChannelCard />
               <p className={style.note}>
-                Launcher aktualizuje się sam z GitHub Releases. Nowa wersja pobiera się w tle i
-                instaluje (z restartem launchera), gdy nic się nie dzieje — a jeśli grasz, dopiero
-                po zamknięciu Minecrafta.
+                Aktualizacje pobierają się w tle i instalują, gdy nie grasz.
               </p>
             </>
           )}
           {section === 'developer' && <Developer />}
+          {section === 'mcp' && <Mcp />}
           {section === 'about' && <About />}
         </div>
       </div>
@@ -130,7 +149,7 @@ function General(): React.JSX.Element {
   const idle = IDLE.includes(state.game.state)
   return (
     <div className={`${page.card} ${style.card}`}>
-      <Line title="Po uruchomieniu gry" detail="Co ma zrobić okno launchera">
+      <Line title="Okno po uruchomieniu gry">
         <Segmented
           label="Po uruchomieniu gry"
           value={settings.afterLaunch}
@@ -239,9 +258,7 @@ function ChannelCard(): React.JSX.Element {
       <Line
         title="Kanał aktualizacji"
         detail={
-          channel === 'beta'
-            ? 'Nowe wersje trafiają do Ciebie wcześniej, ale mogą mieć błędy.'
-            : 'Tylko sprawdzone wydania. Zalecane do grania.'
+          channel === 'beta' ? 'Nowości wcześniej, ale mogą mieć błędy.' : 'Sprawdzone wydania.'
         }
       >
         <Segmented
@@ -255,10 +272,7 @@ function ChannelCard(): React.JSX.Element {
         />
       </Line>
       {channel === 'beta' && (
-        <p className={style.channelNote}>
-          Powrót na Stabilny nie cofa wersji: zostajesz na obecnej becie, aż wyjdzie nowsze stabilne
-          wydanie.
-        </p>
+        <p className={style.channelNote}>Powrót na Stabilny nie cofa wersji.</p>
       )}
     </div>
   )
@@ -271,12 +285,10 @@ function Accounts(): React.JSX.Element {
   const [nick, setNick] = useState('')
   const busy = !IDLE.includes(state.game.state) && state.game.state !== 'running'
 
-  const remove = async (id: string, username: string, microsoft: boolean): Promise<void> => {
+  const remove = async (id: string, username: string): Promise<void> => {
     const sure = await app.confirm({
       title: `Wylogować ${username}?`,
-      message: microsoft
-        ? 'Launcher usunie zapisaną sesję Microsoft z tego komputera. Światy i ustawienia gry zostają.'
-        : 'Konto offline zniknie z listy. Światy i ustawienia gry zostają.',
+      message: 'Światy i ustawienia gry zostają.',
       confirm: 'Wyloguj',
       tone: 'danger'
     })
@@ -299,7 +311,7 @@ function Accounts(): React.JSX.Element {
                 )}
               </div>
               <div className={style.lineDetail}>
-                {account.type === 'microsoft' ? 'Konto Microsoft' : 'Konto offline (non-premium)'}
+                {account.type === 'microsoft' ? 'Konto Microsoft' : 'Konto offline'}
               </div>
             </div>
             {account.uuid !== selectedAccount && (
@@ -314,9 +326,7 @@ function Accounts(): React.JSX.Element {
             <Button
               variant="danger"
               disabled={busy}
-              onClick={() =>
-                void remove(account.id, account.username, account.type === 'microsoft')
-              }
+              onClick={() => void remove(account.id, account.username)}
             >
               Wyloguj
             </Button>
@@ -325,7 +335,7 @@ function Accounts(): React.JSX.Element {
       </div>
       <div className={`${page.card} ${style.card}`}>
         {state.microsoftAvailable && (
-          <Line title="Konto Microsoft" detail="Prawdziwy skin i serwery w trybie online">
+          <Line title="Konto Microsoft">
             <Button icon={<MicrosoftLogo size={16} />} onClick={() => void app.loginMicrosoft()}>
               Dodaj konto
             </Button>
@@ -340,7 +350,7 @@ function Accounts(): React.JSX.Element {
         >
           <div className={style.lineText}>
             <div className={style.lineTitle}>Konto offline</div>
-            <div className={style.lineDetail}>Sam nick, 3–16 znaków: litery, cyfry i _</div>
+            <div className={style.lineDetail}>3-16 znaków: litery, cyfry i _</div>
           </div>
           <input
             className={style.input}
@@ -386,7 +396,7 @@ function Developer(): React.JSX.Element {
       <div className={`${page.card} ${style.card}`}>
         <Line
           title="Tryb twórcy paczki"
-          detail="Zamiast paczki z GitHuba launcher używa lokalnego manifestu i osobnego folderu gry (instances/developer). Główna instancja zostaje nietknięta."
+          detail="Lokalny manifest i osobny folder gry. Główna instancja zostaje nietknięta."
         >
           <Toggle
             label="Tryb twórcy paczki"
@@ -426,8 +436,8 @@ function Developer(): React.JSX.Element {
       </div>
       <div className={`${page.card} ${style.card}`}>
         <Line
-          title="Lokalna paczka startowa"
-          detail="Tworzy manifest bez modów (Minecraft 1.21.1, NeoForge albo Vanilla) i włącza tryb twórcy."
+          title="Lokalna paczka"
+          detail="Tworzy manifest dla Minecrafta 1.21.1 albo zmienia loader. Mody zostają."
         >
           <div className={style.generate}>
             <select
@@ -477,6 +487,141 @@ function Developer(): React.JSX.Element {
   )
 }
 
+function Mcp(): React.JSX.Element {
+  const { state, run } = useLauncher()
+  const app = useApp()
+  const now = useNow(5000)
+  const { mcp } = state
+  const developer = state.settings.developerMode
+  const busy = useRef(false)
+
+  const toggle = async (next: boolean): Promise<void> => {
+    if (busy.current) return
+    busy.current = true
+    try {
+      await run(next ? api().mcp.start() : api().mcp.stop())
+    } finally {
+      busy.current = false
+    }
+  }
+
+  const rotate = async (): Promise<void> => {
+    const sure = await app.confirm({
+      title: 'Wygenerować nowy token?',
+      message: 'Klienci ze starym tokenem stracą dostęp.',
+      confirm: 'Nowy token',
+      tone: 'danger'
+    })
+    if (sure)
+      await run(api().mcp.rotateToken(), 'Nowy token gotowy. Skopiuj konfigurację ponownie.')
+  }
+
+  return (
+    <>
+      <div className={`${page.card} ${style.card}`}>
+        <Line
+          title="Serwer MCP"
+          detail={
+            developer
+              ? 'Claude Code i Codex budują przez niego lokalną paczkę i testują ją w grze.'
+              : 'Działa tylko w trybie twórcy paczki.'
+          }
+        >
+          {developer ? (
+            <Toggle
+              label="Serwer MCP"
+              checked={mcp.running}
+              onChange={(next) => void toggle(next)}
+            />
+          ) : (
+            <Button variant="accent-soft" onClick={() => app.openSettings('developer')}>
+              Włącz tryb twórcy
+            </Button>
+          )}
+        </Line>
+        <Line
+          title="Adres"
+          detail={
+            <>
+              <span className={`mono ${style.path}`}>{mcp.url}</span>
+              {mcp.error && <span className={style.error}>{mcp.error}</span>}
+            </>
+          }
+        >
+          <Pill tone={mcp.running ? 'success' : 'neutral'} dot>
+            {mcp.running ? 'Nasłuchuje' : 'Wyłączony'}
+          </Pill>
+        </Line>
+        <Line
+          title="Aktywność"
+          detail={
+            mcp.lastCall
+              ? `Ostatnio ${mcp.lastCall.tool} · ${formatAgo(mcp.lastCall.at, now)} · wywołań: ${mcp.calls}`
+              : 'Brak wywołań.'
+          }
+        />
+      </div>
+      <div className={`${page.card} ${style.card}`}>
+        <Line
+          title="Claude Code"
+          detail={
+            <span className={`mono ${style.path}`}>
+              {`claude mcp add --transport http --scope user meow-launcher ${mcp.url} --header "Authorization: Bearer ••••"`}
+            </span>
+          }
+        >
+          <Button
+            icon={<Copy size={16} />}
+            disabled={!developer}
+            onClick={() =>
+              void run(
+                api().mcp.copyConfig('claude'),
+                'Polecenie skopiowane. Wklej je w terminalu.'
+              )
+            }
+          >
+            Kopiuj polecenie
+          </Button>
+        </Line>
+        <Line
+          title="Codex"
+          detail={
+            <span className={`mono ${style.path}`}>
+              [mcp_servers.meow-launcher] w ~/.codex/config.toml
+            </span>
+          }
+        >
+          <Button
+            icon={<Copy size={16} />}
+            disabled={!developer}
+            onClick={() =>
+              void run(
+                api().mcp.copyConfig('codex'),
+                'Konfiguracja skopiowana. Dopisz ją do ~/.codex/config.toml.'
+              )
+            }
+          >
+            Kopiuj konfigurację
+          </Button>
+        </Line>
+        <Line
+          title="Token dostępu"
+          detail={
+            mcp.persistentToken
+              ? 'Traktuj go jak hasło.'
+              : 'Zmienia się przy każdym starcie launchera.'
+          }
+        >
+          <Button icon={<KeyRound size={16} />} variant="ghost" onClick={() => void rotate()}>
+            Nowy token
+          </Button>
+        </Line>
+      </div>
+      <p className={style.note}>Serwer działa tylko na tym komputerze.</p>
+    </>
+  )
+}
+
 function About(): React.JSX.Element {
   const { state, run } = useLauncher()
   return (
@@ -487,9 +632,9 @@ function About(): React.JSX.Element {
       />
       <Line
         title="Prywatność"
-        detail="Launcher łączy się tylko z tym, czego potrzebuje gra: Microsoft (logowanie), Mojang (pliki i skiny), Adoptium (Java), repozytoria loaderów, GitHub i Modrinth (paczka, nowości, aktualizacje) oraz serwer gry (status). Nie wysyła statystyk ani telemetrii."
+        detail="Łączy się tylko z usługami potrzebnymi do gry. Nie wysyła statystyk ani telemetrii."
       />
-      <Line title="Logi" detail="Przydadzą się, gdy coś nie działa — wyślij je twórcy paczki.">
+      <Line title="Logi" detail="Przydadzą się, gdy coś nie działa.">
         <Button icon={<SquareTerminal size={16} />} onClick={() => void run(api().open.logs())}>
           Otwórz logi
         </Button>

@@ -37,6 +37,12 @@
   }
 }
 
+.separator {
+  margin: 8px 12px;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
 .panel {
   display: flex;
   flex-direction: column;

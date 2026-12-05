@@ -1,4 +1,4 @@
-import { Info, Megaphone, TriangleAlert } from 'lucide-react'
+import { Megaphone, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Pill } from '../components/ui'
 import { formatDay } from '../lib/format'
@@ -36,7 +36,6 @@ export function News(): React.JSX.Element {
       <header className={page.header}>
         <div>
           <h1 className={page.title}>Nowości</h1>
-          <p className={page.meta}>Co się zmieniło w paczce i na serwerze</p>
         </div>
         <div className={style.filters} role="radiogroup" aria-label="Filtr">
           {FILTERS.map((option) => (
@@ -103,15 +102,6 @@ export function News(): React.JSX.Element {
               </div>
             </div>
           )}
-          <div className={style.info}>
-            <div className={style.infoTitle}>
-              <Info size={18} /> Skąd biorą się nowości?
-            </div>
-            <p>
-              Wpisy są w pliku konfiguracji paczki na GitHubie. Launcher tylko je czyta — bez
-              własnego serwera i bez śledzenia.
-            </p>
-          </div>
         </aside>
       </div>
     </section>

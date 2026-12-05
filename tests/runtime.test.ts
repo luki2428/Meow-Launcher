@@ -353,6 +353,10 @@ test('IPC schemas reject filesystem/JVM injection, path traversal and unsupporte
     redactLine('token-secret Bearer abc access_token=xyz', ['token-secret']),
     '[REDACTED] Bearer [REDACTED] access_token=[REDACTED]'
   )
+  assert.equal(
+    redactLine('Authorization: Bearer abc.def password=hunter2', []),
+    'Authorization: Bearer [REDACTED] password=[REDACTED]'
+  )
   assert.ok(!safeError(new Error('token-secret')).message.includes('token-secret'))
 })
 

@@ -9,11 +9,11 @@ Po kliknięciu **GRAJ** proces Main:
 1. blokuje drugi start i waliduje konfigurację, konto oraz RAM,
 2. przygotowuje Javę instancji (Temurin, weryfikacja SHA-256, rozmiaru i `java -version`),
 3. instaluje / sprawdza klienta, biblioteki i assets przez XMCL,
-4. instaluje loader — Forge i NeoForge używają tej samej Javy do postprocesorów,
+4. instaluje loader - Forge i NeoForge używają tej samej Javy do postprocesorów,
 5. odświeża sesję, przygotowuje natives i argumenty, uruchamia `java.exe` **bez shella**,
 6. monitoruje PID, stdout/stderr i kod wyjścia, raportując stan do Reacta.
 
-Zamknięcie okna w trakcie gry nie zabija Minecrafta — Main działa do końca procesu, a ponowne otwarcie pokazuje to samo uruchomienie.
+Zamknięcie okna w trakcie gry nie zabija Minecrafta - Main działa do końca procesu, a ponowne otwarcie pokazuje to samo uruchomienie.
 
 ### Dane na dysku
 
@@ -34,7 +34,7 @@ Folder instalacji można zmienić w **Ustawienia → Ogólne**. Launcher nie nad
 
 ## Architektura
 
-Klasyczny podział Electron — logika systemowa w Main, React wyłącznie jako UI.
+Klasyczny podział Electron - logika systemowa w Main, React wyłącznie jako UI.
 
 ```text
 src/
@@ -42,7 +42,8 @@ src/
 │   ├── auth/              # konta, Microsoft, szyfrowany cache sesji
 │   ├── java/              # wykrywanie i instalacja runtime Temurin
 │   ├── minecraft/         # instancja, instalacja, adapter XMCL, proces gry
-│   ├── modpack/           # manifest, synchronizacja, własne mody
+│   ├── modpack/           # manifest, synchronizacja, własne mody, Modrinth
+│   ├── mcp/               # lokalny serwer MCP dla twórcy paczki (Claude Code, Codex)
 │   ├── services/          # LauncherService (kontroler), ustawienia, treści, aktualizacje
 │   ├── ipc/               # registerIpc: walidacja nadawcy + zod na każdym kanale
 │   └── shared/            # LauncherError, walidacja, sieć
@@ -79,14 +80,17 @@ Publiczne API nie przyjmuje tokenów, ścieżek, URL-i ani argumentów JVM. Fold
 - CSP: skrypty i fonty tylko z paczki aplikacji (fonty są lokalne, bez CDN); treści z GitHuba są zwykłym tekstem, nigdy HTML.
 - Brak nawigacji, nowych okien, `webview` i uprawnień przeglądarki.
 - Cache MSAL szyfrowany systemowym `safeStorage`; tokeny Xbox / Minecraft żyją tylko w pamięci Main. Bez dostępnego szyfrowania logowanie Microsoft jest blokowane.
-- Brak fallbacku do Javy z `PATH` / `JAVA_HOME` — używany jest wyłącznie zweryfikowany runtime instancji.
+- Brak fallbacku do Javy z `PATH` / `JAVA_HOME` - używany jest wyłącznie zweryfikowany runtime instancji.
 - Logi nie zawierają obiektów auth ani argumentów startowych; filtr usuwa tokeny ze strumienia gry.
+- Serwer MCP (tylko tryb twórcy, domyślnie wyłączony) słucha na `127.0.0.1`, wymaga tokenu `Bearer` zaszyfrowanego przez `safeStorage` i odrzuca żądania z przeglądarki (`Origin`, obcy `Host`). Token nie trafia do Reacta, tylko do schowka. Szczegóły: [mcp.md](mcp.md).
 
 Znalazłeś problem z bezpieczeństwem? Zgłoś go prywatnie przez [GitHub Security Advisories](https://github.com/luki2428/Meow-Launcher/security/advisories/new) zamiast publicznego issue.
 
 ## Tryb deweloperski
 
-**Ustawienia → Dla twórcy paczki → Generuj i włącz** tworzy lokalny manifest (NeoForge `21.1.172` lub Vanilla, Minecraft 1.21.1, bez modów) i przełącza launcher na osobną instancję `instances/developer/`. Główna instancja zostaje nietknięta.
+Sekcja pojawia się w ustawieniach po **Ctrl+Shift+M**. **Ustawienia → Dla twórcy paczki → Generuj i włącz** tworzy lokalny manifest (NeoForge `21.1.172` lub Vanilla, Minecraft 1.21.1) i przełącza launcher na osobną instancję `instances/developer/`. Główna instancja zostaje nietknięta. Ponowne generowanie zmienia tylko loader; mody z manifestu zostają.
+
+Lokalny manifest ma format zwykłego manifestu paczki, ale pliki mogą pochodzić tylko z hostów paczki (GitHub, Modrinth). **GRAJ** instaluje je tak samo jak paczkę z GitHuba: pliki tymczasowe, SHA-256 / SHA-512, usuwanie plików, które zniknęły z manifestu. Mody dodasz ręcznie albo przez asystenta AI, który może też uruchomić grę testową i przeczytać jej logi ([mcp.md](mcp.md)).
 
 Przykładowy manifest: [`examples/local-neoforge.manifest.json`](../examples/local-neoforge.manifest.json). Pierwsze uruchomienie nadal pobiera Minecrafta, loader i Javę z zaufanych źródeł.
 

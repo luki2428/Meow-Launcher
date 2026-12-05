@@ -1,10 +1,16 @@
 import { createContext, useContext } from 'react'
 
 export type Screen = 'home' | 'pack' | 'news' | 'settings'
+export type SettingsSection = 'general' | 'accounts' | 'updates' | 'developer' | 'mcp' | 'about'
 
 export interface AppActions {
   screen: Screen
   navigate(screen: Screen): void
+  settingsSection: SettingsSection
+  /** Shows Settings on the given section. */
+  openSettings(section: SettingsSection): void
+  /** Hidden developer tools (MCP), revealed with Ctrl+Shift+M. */
+  devTools: boolean
   /** Opens the Microsoft sign-in flow (browser + waiting screen). */
   loginMicrosoft(): Promise<void>
   /** Asks before an irreversible action; resolves true when confirmed. */

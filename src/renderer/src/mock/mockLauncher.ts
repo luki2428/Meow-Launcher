@@ -1,6 +1,6 @@
 // DEV-only stand-in for the preload bridge, so the UI can be previewed in a plain browser
 // (`npm run dev` → open the renderer URL). Never bundled into production: main.tsx imports it
-// behind import.meta.env.DEV. Scenario via ?scenario=login|update|offline|running|error|empty.
+// behind import.meta.env.DEV. Scenario via ?scenario=login|update|offline|server-offline|running|error|empty.
 import type { LauncherAPI } from '../../../shared/api'
 import type { LauncherState } from '../../../shared/state'
 import type { LauncherAccount, Result } from '../../../shared/types'
@@ -13,13 +13,13 @@ const steve: LauncherAccount = {
   id: '00000000-0000-4000-8000-000000000001',
   uuid: '00000000-0000-4000-8000-000000000001',
   type: 'microsoft',
-  username: 'Kotek_Luki'
+  username: 'Bartek'
 }
 const offline: LauncherAccount = {
   id: '00000000-0000-3000-8000-000000000002',
   uuid: '00000000-0000-3000-8000-000000000002',
   type: 'offline',
-  username: 'Mruczek'
+  username: 'Kuba'
 }
 
 function initial(scenario: string): LauncherState {
@@ -29,7 +29,7 @@ function initial(scenario: string): LauncherState {
     version: '2.0.0',
     settings: {
       ram: 6144,
-      installationDirectory: 'C:\\Users\\Kotek\\AppData\\Roaming\\meowlauncher',
+      installationDirectory: 'C:\\Users\\Bartek\\AppData\\Roaming\\meowlauncher',
       windowWidth: 1920,
       windowHeight: 1080,
       fullscreen: false,
@@ -45,28 +45,27 @@ function initial(scenario: string): LauncherState {
     settingsWarning: null,
     microsoftAvailable: true,
     edition: {
-      title: 'Meow SMP',
+      title: 'Nocny SMP',
       name: 'Sezon 3 · Serwer modowany',
       status: 'active',
       playEnabled: true,
-      message:
-        'Create, magia i automatyka w nocnym klimacie. Kliknij GRAJ — launcher sam dociągnie wszystko, czego potrzebujesz.'
+      message: ''
     },
     server: {
       status: 'online',
-      message: 'Meow SMP',
+      message: 'Nocny SMP',
       players: 7,
       maxPlayers: 20,
       ping: 28,
       version: '1.21.1',
-      sample: ['Kotek_Luki', 'Mruczek', 'Puszek', 'Sierściuch', 'Filemon', 'Bonifacy']
+      sample: ['Bartek', 'Kuba', 'Wiktor', 'Zosia', 'Antek', 'Ola']
     },
     community: {
       news: [
         {
           id: 'most',
           date: new Date(now).toISOString().slice(0, 10),
-          title: 'Sobota 20:00 — budujemy most nad kanionem',
+          title: 'Sobota 20:00 - budujemy most nad kanionem',
           body: 'Zbiórka przy spawnie. Weźcie dużo kamienia i dobry humor.'
         }
       ],
@@ -74,7 +73,7 @@ function initial(scenario: string): LauncherState {
         {
           id: '1.4.2',
           date: new Date(now - 2 * 86_400_000).toISOString().slice(0, 10),
-          title: 'Mniej lagów, więcej kotów',
+          title: 'Poprawki wydajności',
           body: 'Nowy mod: Create: Steam ’n’ Rails\nZaktualizowano 12 modów (m.in. JEI, Jade)\nNaprawiono crash przy wejściu do Netheru'
         },
         {
@@ -89,7 +88,7 @@ function initial(scenario: string): LauncherState {
     pack: {
       check: { status: 'current', version: '1.4.2', checkedAt: now - 12_000 },
       info: {
-        name: 'Meow Pack',
+        name: 'Create Plus',
         version: '1.4.2',
         minecraft: '1.21.1',
         loader: { type: 'neoforge', version: '21.1.77' },
@@ -125,7 +124,15 @@ function initial(scenario: string): LauncherState {
       developer: false
     },
     game: { state: 'idle' },
-    update: { stage: 'current', message: 'Launcher jest aktualny.' }
+    update: { stage: 'current', message: 'Launcher jest aktualny.' },
+    mcp: {
+      running: false,
+      url: 'http://127.0.0.1:23565/mcp',
+      error: null,
+      lastCall: null,
+      calls: 0,
+      persistentToken: true
+    }
   }
   if (scenario === 'update')
     state.pack.check = {
@@ -146,6 +153,8 @@ function initial(scenario: string): LauncherState {
     }
     state.server = { status: 'unknown', message: 'Status serwera nieznany' }
   }
+  if (scenario === 'server-offline')
+    state.server = { status: 'offline', message: 'Nie można połączyć się z serwerem.' }
   if (scenario === 'running')
     state.game = { state: 'running', pid: 1234, startedAt: now - 2_533_000 }
   if (scenario === 'error')
@@ -359,10 +368,31 @@ export function installMockLauncher(): void {
         set((draft) => {
           draft.settings.developerMode = enabled
           draft.pack.developer = enabled
+          if (!enabled) draft.mcp.running = false
         })
         return ok(structuredClone(state.settings))
       },
       openDirectory: () => ok(undefined)
+    },
+    mcp: {
+      start: () => {
+        if (!state.settings.developerMode)
+          return fail('Serwer MCP działa tylko w trybie twórcy paczki. Najpierw go włącz.')
+        set((draft) => {
+          draft.mcp.running = true
+          draft.mcp.lastCall = { tool: 'get_pack', at: Date.now() }
+          draft.mcp.calls = 1
+        })
+        return ok(undefined)
+      },
+      stop: () => {
+        set((draft) => {
+          draft.mcp.running = false
+        })
+        return ok(undefined)
+      },
+      copyConfig: () => ok(undefined),
+      rotateToken: () => ok(undefined)
     },
     updates: {
       check: () => ok(undefined),

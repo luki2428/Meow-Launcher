@@ -1,5 +1,6 @@
 import type { CommunityEntry, EditionInfo, ServerStatus } from './community'
 import type { GameSnapshot } from './game'
+import type { McpStatus } from './mcp'
 import type { UpdateState } from './update'
 import type { LauncherSettings } from './types'
 
@@ -66,4 +67,5 @@ export interface LauncherState {
   }
   game: GameSnapshot
   update: UpdateState
+  mcp: McpStatus
 }

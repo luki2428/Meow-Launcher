@@ -46,6 +46,12 @@ const launcher: LauncherAPI = {
     setEnabled: (enabled) => ipcRenderer.invoke(IPC.developerSetEnabled, enabled),
     openDirectory: () => ipcRenderer.invoke(IPC.developerOpenDirectory)
   },
+  mcp: {
+    start: () => ipcRenderer.invoke(IPC.mcpStart),
+    stop: () => ipcRenderer.invoke(IPC.mcpStop),
+    copyConfig: (client) => ipcRenderer.invoke(IPC.mcpCopyConfig, client),
+    rotateToken: () => ipcRenderer.invoke(IPC.mcpRotateToken)
+  },
   updates: {
     check: () => ipcRenderer.invoke(IPC.checkUpdates),
     setChannel: (channel) => ipcRenderer.invoke(IPC.setUpdateChannel, channel)

@@ -156,7 +156,7 @@ export function deriveDock(state: LauncherState, now: number): DockView {
       tone: 'accent',
       title: 'Uruchamiam Minecrafta…',
       detail: pack.info?.modCount
-        ? `Ładowanie ${pack.info.modCount} ${plural(pack.info.modCount, 'moda', 'modów', 'modów')} — to chwilę trwa`
+        ? `Ładowanie ${pack.info.modCount} ${plural(pack.info.modCount, 'moda', 'modów', 'modów')}`
         : 'To chwilę potrwa',
       secondary: [{ action: 'logs', label: 'Logi' }],
       primary: { label: 'URUCHAMIAM', icon: 'spinner', variant: 'launching' }
@@ -210,7 +210,7 @@ export function deriveDock(state: LauncherState, now: number): DockView {
         icon: 'spinner',
         tone: 'lilac',
         title: 'Weryfikacja plików',
-        detail: 'Sumy kontrolne · pliki trafiają do gry dopiero po sprawdzeniu',
+        detail: 'Sprawdzanie sum kontrolnych',
         bar: {
           value: progress.progress ?? 0,
           tone: 'lilac',
@@ -240,7 +240,7 @@ export function deriveDock(state: LauncherState, now: number): DockView {
       icon: 'user',
       tone: 'warning',
       title: 'Wybierz konto',
-      detail: 'Kliknij konto po lewej, żeby wybrać lub dodać gracza',
+      detail: 'Kliknij konto po lewej',
       secondary: [],
       primary: locked
     }
@@ -283,7 +283,7 @@ export function deriveDock(state: LauncherState, now: number): DockView {
           : edition.status === 'ended'
             ? 'Edycja zakończona'
             : 'Już wkrótce',
-      detail: edition.message,
+      detail: edition.message || 'Zajrzyj tu później.',
       secondary: [],
       primary: locked
     }
@@ -391,10 +391,10 @@ export function preparationSteps(state: LauncherState): PrepStep[] {
       detail:
         game.progress?.filesTotal && game.state === 'updating-modpack'
           ? `${game.progress.filesDone ?? 0} z ${game.progress.filesTotal} · tylko zmienione pliki`
-          : 'Manifest z GitHuba, sumy kontrolne plików',
+          : 'Manifest i sumy kontrolne',
       at: 0
     },
-    { title: 'Java', detail: 'Pobierana automatycznie, gdy jej brakuje', at: 1 },
+    { title: 'Java', detail: 'Pobierana, jeśli jej brakuje', at: 1 },
     {
       title: `Minecraft ${state.pack.info?.minecraft ?? ''}`.trim(),
       detail: 'Biblioteki i zasoby gry',

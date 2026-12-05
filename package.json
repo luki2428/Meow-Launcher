@@ -35,6 +35,7 @@
   "dependencies": {
     "@azure/msal-node": "^7.0.0",
     "@electron-toolkit/utils": "^4.0.0",
+    "@modelcontextprotocol/server": "2.4.0",
     "@xmcl/core": "2.15.1",
     "@xmcl/installer": "6.1.2",
     "@xmcl/unzip": "2.1.2",

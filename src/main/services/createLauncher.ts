@@ -18,7 +18,14 @@ import { MinecraftLauncherAdapter } from '../minecraft/MinecraftLauncherAdapter'
 import { MinecraftService } from '../minecraft/MinecraftService'
 import { DeveloperPackService } from './DeveloperPackService'
 import { ModpackService } from '../modpack/ModpackService'
+import { ModrinthService } from '../modpack/ModrinthService'
+import { PackStudioService } from '../modpack/PackStudioService'
 import { UserModsService } from '../modpack/UserModsService'
+import { McpServerService } from '../mcp/McpServerService'
+import { McpTokenStore } from '../mcp/McpTokenStore'
+import { GameLogService } from '../minecraft/GameLogService'
+import { createGameControl } from '../mcp/gameTools'
+import { INSTRUCTIONS, registerLauncherTools } from '../mcp/launcherTools'
 
 const DEFAULT_COMMUNITY_URL =
   'https://raw.githubusercontent.com/luki2428/Meow-Launcher/main/launcher-config'
@@ -67,14 +74,45 @@ export function createLauncher(): LauncherService {
     userMods,
     () => settings.getSettings().userModsEnabled,
     // Developer mode uses its local manifest only; never mix in the remote pack.
-    { packSource: async () => (developer.enabled ? null : community.packSource()) }
+    { packSource: async () => (developer.enabled ? developer.source() : community.packSource()) }
   )
   const updates = new UpdateService(
     autoUpdater,
     () => minecraft.busy,
     () => settings.getSettings().updateChannel
   )
-  return new LauncherService({
+  const studio = new PackStudioService(
+    developer,
+    new ModrinthService(`MeowLauncher/${app.getVersion()} (pack-studio)`)
+  )
+  // The tools act only while developer mode is on, and the mode cannot change while the game is
+  // busy, so the instance is always the developer one.
+  const game = createGameControl(minecraft, () => launcher)
+  const logs = new GameLogService({
+    gameDirectory: () => instances.game('main'),
+    assertNoLinks: (path) => instances.assertNoLinks(path)
+  })
+  const mcp = new McpServerService({
+    version: app.getVersion(),
+    tokens: new McpTokenStore(
+      new Store<{ mcpToken: string | null }>({
+        cwd: directory,
+        name: 'developer-secrets',
+        defaults: { mcpToken: null }
+      }),
+      safeStorage
+    ),
+    allowed: () => developer.enabled,
+    instructions: INSTRUCTIONS,
+    register: (server, onCall) =>
+      registerLauncherTools(server, onCall, {
+        allowed: () => developer.enabled,
+        studio,
+        game,
+        logs
+      })
+  })
+  const launcher = new LauncherService({
     version: app.getVersion(),
     settings,
     auth,
@@ -85,9 +123,12 @@ export function createLauncher(): LauncherService {
     userMods,
     community,
     updates,
+    studio,
+    mcp,
     microsoftAvailable:
       z.uuid().safeParse(clientId).success &&
       safeStorage.isEncryptionAvailable() &&
       !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')
   })
+  return launcher
 }

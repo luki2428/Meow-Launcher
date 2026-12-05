@@ -1,4 +1,5 @@
 import type { DeveloperPackInfo, DeveloperPackOptions } from './developer'
+import type { McpClient } from './mcp'
 import type { LauncherState } from './state'
 import type {
   GamePreferences,
@@ -44,6 +45,14 @@ export interface LauncherAPI {
     generate(options: DeveloperPackOptions): Promise<Result<LauncherSettings>>
     setEnabled(enabled: boolean): Promise<Result<LauncherSettings>>
     openDirectory(): Promise<Result<void>>
+  }
+  /** Local MCP server for AI pack authoring; developer mode only. The token never reaches the UI. */
+  mcp: {
+    start(): Promise<Result<void>>
+    stop(): Promise<Result<void>>
+    /** Puts the client configuration, token included, on the clipboard. */
+    copyConfig(client: McpClient): Promise<Result<void>>
+    rotateToken(): Promise<Result<void>>
   }
   updates: {
     check(): Promise<Result<void>>

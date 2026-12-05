@@ -21,9 +21,6 @@ export function Login({ signingIn }: { signingIn: boolean }): React.JSX.Element 
             <img src={logo} alt="" width={44} height={44} />
           </span>
           <h1 className={`display ${style.wordmark}`}>meow launcher</h1>
-          <p className={style.tagline}>
-            Jeden klik i jesteś w grze. Paczka, Java i loader — wszystko ogarnia launcher.
-          </p>
         </div>
       </aside>
       <section className={style.panel}>{signingIn ? <MicrosoftWait /> : <LoginForm />}</section>
@@ -49,10 +46,7 @@ function LoginForm(): React.JSX.Element {
 
   return (
     <div className={style.form}>
-      <h2 className={style.heading}>Witaj! Kim jesteś?</h2>
-      <p className={style.lead}>
-        Wybierz sposób logowania. Możesz dodać kilka kont i przełączać się między nimi.
-      </p>
+      <h2 className={style.heading}>Zaloguj się</h2>
 
       <button
         type="button"
@@ -66,8 +60,7 @@ function LoginForm(): React.JSX.Element {
       </button>
       {!state.microsoftAvailable && (
         <p className={style.unavailable}>
-          Logowanie Microsoft jest wyłączone w tej kopii launchera (brak identyfikatora aplikacji
-          albo systemowego szyfrowania).
+          Logowanie Microsoft jest niedostępne w tej wersji launchera.
         </p>
       )}
 
@@ -87,14 +80,14 @@ function LoginForm(): React.JSX.Element {
             maxLength={16}
             autoComplete="off"
             spellCheck={false}
-            placeholder="np. Mruczek"
+            placeholder="np. Kuba"
             aria-invalid={invalid}
             aria-describedby="nick-hint"
             onChange={(event) => setNick(event.target.value.trim())}
           />
         </div>
         <p id="nick-hint" className={style.hint} data-invalid={invalid || undefined}>
-          3–16 znaków: litery, cyfry i _. Offline działa tylko na serwerach, które na to pozwalają.
+          3-16 znaków: litery, cyfry i _
         </p>
         <Button
           type="submit"
@@ -114,10 +107,7 @@ function LoginForm(): React.JSX.Element {
 
       <div className={style.note}>
         <ShieldCheck size={18} />
-        <p>
-          Hasło wpisujesz tylko na stronie Microsoft — launcher go nie widzi. Sesja jest zapisana
-          zaszyfrowana przez system.
-        </p>
+        <p>Hasło wpisujesz tylko na stronie Microsoft.</p>
       </div>
       <div className={`mono ${style.version}`}>v{state.version}</div>
     </div>
@@ -132,9 +122,7 @@ export function MicrosoftWait({ overlay }: { overlay?: boolean }): React.JSX.Ele
         <LoaderCircle size={28} className="spin" />
       </span>
       <h2 className={style.waitTitle}>Dokończ logowanie w przeglądarce</h2>
-      <p className={style.waitText}>
-        Otworzyliśmy stronę Microsoft. Po zalogowaniu wróć tutaj — reszta zrobi się sama.
-      </p>
+      <p className={style.waitText}>Po zalogowaniu wróć tutaj.</p>
       <Button
         variant="ghost"
         icon={<X size={16} />}

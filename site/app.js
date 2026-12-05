@@ -57,5 +57,5 @@ async function load() {
 
 load().catch(() => {
   byId('status').textContent =
-    'Nie udało się sprawdzić numeru wersji — przycisk i tak pobierze najnowszą wersję stabilną.'
+    'Nie udało się sprawdzić numeru wersji - przycisk i tak pobierze najnowszą wersję stabilną.'
 })

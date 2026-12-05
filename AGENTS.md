@@ -86,7 +86,8 @@ src/main/
 │   ├── ServerStatusService.ts
 │   ├── SettingsService.ts
 │   └── UpdateService.ts
-├── modpack/                # manifest, ModpackService, własne mody
+├── modpack/                # manifest, ModpackService, własne mody, Modrinth, PackStudioService
+├── mcp/                     # lokalny serwer MCP dla twórcy paczki (tylko tryb twórcy)
 ├── minecraft/               # instalacja, adapter XMCL, proces gry
 ├── auth/                    # Microsoft (MSAL), konta, sesje
 ├── java/
@@ -659,7 +660,7 @@ Na głównym ekranie powinny być widoczne przede wszystkim:
 
 Nie próbujemy budować wszystkiego naraz.
 
-## Etap 0 — baza
+## Etap 0 - baza
 
 - Electron
 - React
@@ -670,7 +671,7 @@ Nie próbujemy budować wszystkiego naraz.
 - poprawny `renderer`
 - działające IPC
 
-## Etap 1 — UI
+## Etap 1 - UI
 
 - podstawowy ekran launchera,
 - `GRAJ`,
@@ -678,7 +679,7 @@ Nie próbujemy budować wszystkiego naraz.
 - wersja launchera,
 - ekran ustawień.
 
-## Etap 2 — konfiguracja online
+## Etap 2 - konfiguracja online
 
 - `config.json`,
 - status edycji,
@@ -686,19 +687,19 @@ Nie próbujemy budować wszystkiego naraz.
 - wersja modpacka,
 - obsługa braku Internetu.
 
-## Etap 3 — status serwera
+## Etap 3 - status serwera
 
 - ping serwera,
 - liczba graczy,
 - online / offline.
 
-## Etap 4 — konto offline
+## Etap 4 - konto offline
 
 - wpisanie nicku,
 - profil lokalny,
 - offline UUID.
 
-## Etap 5 — czysty Minecraft
+## Etap 5 - czysty Minecraft
 
 - integracja launcher core,
 - Java,
@@ -709,11 +710,11 @@ Najważniejszy milestone:
 
 > Kliknięcie `GRAJ` uruchamia działającego Minecrafta.
 
-## Etap 6 — loader
+## Etap 6 - loader
 
 - Fabric / Forge / NeoForge.
 
-## Etap 7 — modpack
+## Etap 7 - modpack
 
 - manifest,
 - pobieranie,
@@ -722,14 +723,14 @@ Najważniejszy milestone:
 - usuwanie starych plików,
 - progress.
 
-## Etap 8 — Microsoft
+## Etap 8 - Microsoft
 
 - logowanie,
 - zapisywanie sesji,
 - refresh,
 - wybór konta.
 
-## Etap 9 — polish
+## Etap 9 - polish
 
 - auto-update launchera,
 - changelog,
@@ -770,6 +771,8 @@ Gdy użytkownik prosi o implementację:
 - testy,
 - build,
   jeśli są dostępne.
+
+W tekstach (UI, dokumentacja, komentarze, commity) nie używaj długiej pauzy `—`. Zamiast niej pisz zwykły myślnik `-`.
 
 ---
 

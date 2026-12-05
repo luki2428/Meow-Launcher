@@ -1,10 +1,16 @@
 import { TriangleAlert } from 'lucide-react'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import style from './App.module.scss'
 import { ConfirmDialog } from './components/ConfirmDialog'
 import { Sidebar } from './components/Sidebar'
 import { Titlebar } from './components/Titlebar'
-import { AppContext, type AppActions, type ConfirmOptions, type Screen } from './lib/app'
+import {
+  AppContext,
+  type AppActions,
+  type ConfirmOptions,
+  type Screen,
+  type SettingsSection
+} from './lib/app'
 import { LauncherProvider } from './components/LauncherProvider'
 import { api, useLauncher } from './lib/launcher'
 import { Home } from './screens/Home'
@@ -14,6 +20,7 @@ import { Pack } from './screens/Pack'
 import { Settings } from './screens/Settings'
 
 const SEEN_NEWS = 'meow:seen-news'
+const DEV_TOOLS = 'meow:dev-tools'
 
 export default function App(): React.JSX.Element {
   return (
@@ -29,11 +36,15 @@ interface PendingConfirm extends ConfirmOptions {
 
 function Shell(): React.JSX.Element {
   const { state, notify } = useLauncher()
+  const developerMode = state.settings.developerMode
   const [screen, setScreen] = useState<Screen>('home')
   const [pending, setPending] = useState<PendingConfirm | null>(null)
   const [signingIn, setSigningIn] = useState(false)
   const signingInRef = useRef(false)
   const [seenNews, setSeenNews] = useState(() => readSeen())
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('general')
+  const [devTools, setDevTools] = useState(() => readStored(DEV_TOOLS) === '1')
+  const loggedIn = state.settings.accounts.length > 0
 
   const loginMicrosoft = useCallback(async () => {
     if (signingInRef.current) return
@@ -74,9 +85,49 @@ function Shell(): React.JSX.Element {
     [latestNews]
   )
 
+  const openSettings = useCallback(
+    (section: SettingsSection) => {
+      setSettingsSection(section)
+      navigate('settings')
+    },
+    [navigate]
+  )
+
+  // Ctrl+Shift+M reveals (or hides again) the developer tools. Discoverability only: the main
+  // process decides whether the MCP server may run.
+  useEffect(() => {
+    if (!loggedIn) return
+    const onKey = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || !event.shiftKey || event.altKey) return
+      if (event.code !== 'KeyM' || event.repeat) return
+      event.preventDefault()
+      const next = !devTools
+      setDevTools(next)
+      writeStored(DEV_TOOLS, next ? '1' : null)
+      if (next) {
+        openSettings('developer')
+        notify('Narzędzia twórcy są widoczne. Ctrl+Shift+M je ukrywa.', 'neutral')
+      } else if (developerMode) {
+        notify('Sekcje twórcy zostają widoczne, dopóki tryb twórcy jest włączony.', 'neutral')
+      } else if (settingsSection === 'developer' || settingsSection === 'mcp') {
+        setSettingsSection('general')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [loggedIn, devTools, developerMode, settingsSection, openSettings, notify])
+
   const actions = useMemo<AppActions>(
-    () => ({ screen, navigate, loginMicrosoft, confirm }),
-    [screen, navigate, loginMicrosoft, confirm]
+    () => ({
+      screen,
+      navigate,
+      loginMicrosoft,
+      confirm,
+      settingsSection,
+      openSettings,
+      devTools
+    }),
+    [screen, navigate, loginMicrosoft, confirm, settingsSection, openSettings, devTools]
   )
 
   const close = (value: boolean): void => {
@@ -84,7 +135,6 @@ function Shell(): React.JSX.Element {
     setPending(null)
   }
 
-  const loggedIn = state.settings.accounts.length > 0
   return (
     <AppContext.Provider value={actions}>
       <div className={style.window}>
@@ -134,17 +184,26 @@ function Banner({ message }: { message: string }): React.JSX.Element | null {
 }
 
 function readSeen(): string | null {
+  return readStored(SEEN_NEWS)
+}
+
+function writeSeen(id: string): void {
+  writeStored(SEEN_NEWS, id)
+}
+
+function readStored(key: string): string | null {
   try {
-    return localStorage.getItem(SEEN_NEWS)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
 }
 
-function writeSeen(id: string): void {
+function writeStored(key: string, value: string | null): void {
   try {
-    localStorage.setItem(SEEN_NEWS, id)
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
   } catch {
-    // Storage is a convenience for the badge only.
+    // Storage only remembers UI conveniences (news badge, developer tools).
   }
 }

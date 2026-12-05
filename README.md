@@ -39,7 +39,9 @@ Adres serwera, nazwę edycji, newsy, changelog i adres manifestu paczki launcher
 
 - [docs/community.md](docs/community.md): serwer, edycja, newsy i changelog
 - [docs/modpack.md](docs/modpack.md): manifest paczki, mody opcjonalne i własne mody gracza
+- [luki2428/meow-pack](https://github.com/luki2428/meow-pack): repozytorium paczki z automatycznymi wydaniami
 - [docs/curseforge.md](docs/curseforge.md): pliki z CurseForge
+- [docs/mcp.md](docs/mcp.md): budowanie i testowanie paczki z Claude Code albo Codex (dla twórcy paczki)
 
 ## Wydania
 

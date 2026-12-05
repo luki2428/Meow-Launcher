@@ -10,12 +10,15 @@ import type { MinecraftLauncherAdapter } from './MinecraftLauncherAdapter'
 import type { GameProcessService } from './GameProcessService'
 import { launchSchema } from '../shared/validation'
 import { LauncherError, safeError } from '../shared/LauncherError'
-import type { ModpackService, PackSource } from '../modpack/ModpackService'
+import type { AnyPackSource, ModpackService } from '../modpack/ModpackService'
 import type { UserModsService } from '../modpack/UserModsService'
 
 export interface MinecraftServiceOptions {
-  /** Pack source used when instance.json does not name one (remote launcher config). */
-  packSource?: () => Promise<PackSource | null>
+  /**
+   * Pack source used when instance.json does not name one: the remote launcher config, or the
+   * local manifest in developer mode.
+   */
+  packSource?: () => Promise<AnyPackSource | null>
 }
 
 export class MinecraftService {
@@ -97,6 +100,7 @@ export class MinecraftService {
     try {
       this.stage('preparing', 'checking', 'Sprawdzanie instancji…')
       let config = await this.instances.load(options.instanceId)
+      let source: AnyPackSource | undefined = config.modpack
       signal.throwIfAborted()
       if (!config.playEnabled)
         throw new LauncherError(
@@ -121,23 +125,22 @@ export class MinecraftService {
           loader: saved.info.loader,
           java: saved.java ?? config.java
         }
-      } else if (!config.modpack && this.options.packSource) {
+      } else if (!source && this.options.packSource) {
         this.stage('updating-modpack', 'checking', 'Pobieranie konfiguracji paczki…')
-        const source = await this.options.packSource()
-        if (source) config = { ...config, modpack: source }
+        source = (await this.options.packSource()) ?? undefined
       }
       signal.throwIfAborted()
-      if (!options.offlinePack && config.modpack && this.modpack) {
+      if (!options.offlinePack && source && this.modpack) {
         this.stage('updating-modpack', 'checking', 'Sprawdzanie aktualizacji paczki…')
         try {
           const manifest = await this.modpack.check(
-            config,
+            { modpack: source },
             this.report,
             this.installationAbort.signal
           )
           if (manifest) {
             await this.modpack.synchronize(
-              config,
+              { modpack: source },
               manifest,
               this.report,
               this.installationAbort.signal

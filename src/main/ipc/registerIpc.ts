@@ -1,4 +1,5 @@
 import {
+  clipboard,
   dialog,
   ipcMain,
   shell,
@@ -135,6 +136,14 @@ export function registerIpc(
     launcher.developer.read()
     return open(launcher.developer.directory, 'Nie udało się otworzyć folderu manifestu.')
   })
+
+  // AI pack authoring (MCP). Main enforces developer mode; the token goes to the clipboard only.
+  handle(IPC.mcpStart, none, () => launcher.startMcp())
+  handle(IPC.mcpStop, none, () => launcher.stopMcp())
+  handle(IPC.mcpCopyConfig, z.tuple([z.enum(['claude', 'codex'])]), (client) =>
+    clipboard.writeText(launcher.mcpClientConfig(client))
+  )
+  handle(IPC.mcpRotateToken, none, () => launcher.rotateMcpToken())
 
   handle(IPC.checkUpdates, none, () => launcher.checkUpdates())
   handle(IPC.setUpdateChannel, z.tuple([updateChannelSchema]), (channel) =>

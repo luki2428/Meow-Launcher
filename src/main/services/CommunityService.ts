@@ -19,8 +19,8 @@ export const PACK_HOSTS: readonly string[] = [
   'cdn.modrinth.com'
 ]
 
-export const DEFAULT_EDITION_MESSAGE =
-  'Kliknij GRAJ — launcher sam przygotuje Javę, Minecrafta i paczkę.'
+// Empty: the home screen shows a random line instead.
+export const DEFAULT_EDITION_MESSAGE = ''
 
 const editionSchema = z.object({
   title: z.string().min(1).max(60).default('Meow Launcher'),

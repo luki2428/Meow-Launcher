@@ -2,27 +2,63 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import type { DeveloperPackInfo } from '../../shared/developer'
+import { manifestSchema, type PackManifest } from '../modpack/manifest'
+import type { LocalPackSource } from '../modpack/ModpackService'
 import { LauncherError } from '../shared/LauncherError'
+import { trustedUrl } from '../shared/network'
 import type { InstanceConfig } from '../shared/validation'
+import { PACK_HOSTS } from './CommunityService'
 import type { SettingsService } from './SettingsService'
 
-const neoVersion = z.string().regex(/^21\.1\.[0-9]{1,6}(?:-beta)?$/)
+const MINECRAFT = '1.21.1'
+const JAVA = { majorVersion: 21, architecture: 'x64' } as const
+// Large enough for a few hundred mods with SHA-512 digests.
+const MAX_MANIFEST_SIZE = 4 * 1024 * 1024
+
+export const neoForgeVersionSchema = z.string().regex(/^21\.1\.[0-9]{1,6}(?:-beta)?$/)
 const optionsSchema = z.discriminatedUnion('loader', [
   z.object({ loader: z.literal('vanilla'), loaderVersion: z.string().max(100) }).strict(),
-  z.object({ loader: z.literal('neoforge'), loaderVersion: neoVersion }).strict()
+  z.object({ loader: z.literal('neoforge'), loaderVersion: neoForgeVersionSchema }).strict()
 ])
-export const developerManifestSchema = z
-  .object({
-    version: z.literal('local-dev'),
-    minecraft: z.literal('1.21.1'),
-    java: z.object({ majorVersion: z.literal(21), architecture: z.literal('x64') }).strict(),
-    loader: z.discriminatedUnion('type', [
-      z.object({ type: z.literal('vanilla') }).strict(),
-      z.object({ type: z.literal('neoforge'), version: neoVersion }).strict()
-    ]),
-    files: z.tuple([])
-  })
-  .strict()
+
+const trusted = (url: string): boolean => {
+  try {
+    trustedUrl(url, PACK_HOSTS)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The developer's local pack: the same format as the published manifest, so it can be copied to
+ * GitHub as is, but limited to Minecraft 1.21.1 (Vanilla or NeoForge 21.1.x) and to files from
+ * the fixed pack hosts.
+ */
+export const developerManifestSchema = manifestSchema.superRefine((manifest, context) => {
+  if (manifest.minecraft !== MINECRAFT)
+    context.addIssue({
+      code: 'custom',
+      message: `Tryb twórcy obsługuje tylko Minecraft ${MINECRAFT}.`
+    })
+  if (manifest.java && manifest.java.majorVersion !== JAVA.majorVersion)
+    context.addIssue({ code: 'custom', message: 'Minecraft 1.21.1 wymaga Javy 21.' })
+  if (
+    manifest.loader.type !== 'vanilla' &&
+    !(
+      manifest.loader.type === 'neoforge' &&
+      neoForgeVersionSchema.safeParse(manifest.loader.version).success
+    )
+  )
+    context.addIssue({ code: 'custom', message: 'Loader musi być Vanilla albo NeoForge 21.1.x.' })
+  for (const file of manifest.files) {
+    if (!file.url || !trusted(file.url))
+      context.addIssue({
+        code: 'custom',
+        message: `Plik ${file.path} musi mieć adres https na GitHubie lub Modrinth.`
+      })
+  }
+})
 
 export class DeveloperPackService {
   constructor(private readonly settings: SettingsService) {}
@@ -54,17 +90,42 @@ export class DeveloperPackService {
     }
   }
 
-  read(): z.infer<typeof developerManifestSchema> {
+  read(): PackManifest {
     this.assertLocalPath(this.manifestPath)
     try {
-      if (lstatSync(this.manifestPath).size > 64 * 1024) throw new Error('Manifest too large')
+      if (lstatSync(this.manifestPath).size > MAX_MANIFEST_SIZE)
+        throw new Error('Manifest too large')
       return developerManifestSchema.parse(JSON.parse(readFileSync(this.manifestPath, 'utf8')))
     } catch {
       throw new LauncherError(
         'LOCAL_PACK_INVALID',
-        'Brakuje poprawnego lokalnego manifestu. Wygeneruj paczkę w Ustawienia → Deweloper.'
+        'Brakuje poprawnego lokalnego manifestu. Wygeneruj paczkę w Ustawienia → Dla twórcy paczki.'
       )
     }
+  }
+
+  /** Validates and atomically replaces the local manifest. */
+  write(input: unknown): PackManifest {
+    const parsed = developerManifestSchema.safeParse(input)
+    if (!parsed.success)
+      throw new LauncherError(
+        'LOCAL_PACK_INVALID',
+        `Niepoprawny manifest: ${parsed.error.issues[0]?.message ?? 'nieznany błąd'}`
+      )
+    const text = JSON.stringify(parsed.data, null, 2) + '\n'
+    if (Buffer.byteLength(text) > MAX_MANIFEST_SIZE)
+      throw new LauncherError('LOCAL_PACK_INVALID', 'Manifest jest zbyt duży.')
+    this.assertLocalPath(this.manifestPath)
+    this.assertLocalPath(this.manifestPath + '.tmp')
+    mkdirSync(this.directory, { recursive: true })
+    writeFileSync(this.manifestPath + '.tmp', text, 'utf8')
+    renameSync(this.manifestPath + '.tmp', this.manifestPath)
+    return parsed.data
+  }
+
+  /** Where developer mode installs its pack from: this manifest, files only from PACK_HOSTS. */
+  source(): LocalPackSource {
+    return { allowedHosts: [...PACK_HOSTS], read: () => this.read() }
   }
 
   config(): InstanceConfig {
@@ -72,12 +133,13 @@ export class DeveloperPackService {
     return {
       id: 'main',
       minecraft: manifest.minecraft,
-      java: manifest.java,
+      java: manifest.java ?? { ...JAVA },
       loader: manifest.loader,
       playEnabled: true
     }
   }
 
+  /** Sets the loader. An existing valid manifest keeps its mods, groups, name and version. */
   generate(input: unknown): void {
     const options = optionsSchema.safeParse(input)
     if (!options.success)
@@ -85,21 +147,25 @@ export class DeveloperPackService {
         'INVALID_LOCAL_PACK',
         'Dla Minecrafta 1.21.1 podaj wersję NeoForge 21.1.x, np. 21.1.172.'
       )
-    const manifest = developerManifestSchema.parse({
-      version: 'local-dev',
-      minecraft: '1.21.1',
-      java: { majorVersion: 21, architecture: 'x64' },
+    let previous: PackManifest | null = null
+    if (existsSync(this.manifestPath)) {
+      try {
+        previous = this.read()
+      } catch {
+        previous = null
+      }
+    }
+    this.write({
+      ...previous,
+      version: previous?.version ?? 'local-dev',
+      minecraft: MINECRAFT,
+      java: { ...JAVA },
       loader:
         options.data.loader === 'vanilla'
           ? { type: 'vanilla' }
           : { type: 'neoforge', version: options.data.loaderVersion },
-      files: []
+      files: previous?.files ?? []
     })
-    this.assertLocalPath(this.manifestPath)
-    this.assertLocalPath(this.manifestPath + '.tmp')
-    mkdirSync(this.directory, { recursive: true })
-    writeFileSync(this.manifestPath + '.tmp', JSON.stringify(manifest, null, 2) + '\n', 'utf8')
-    renameSync(this.manifestPath + '.tmp', this.manifestPath)
   }
 
   info(): DeveloperPackInfo {
@@ -109,7 +175,9 @@ export class DeveloperPackService {
     if (exists) {
       try {
         const manifest = this.read()
-        description = `Minecraft ${manifest.minecraft} · ${manifest.loader.type === 'vanilla' ? 'Vanilla' : `NeoForge ${manifest.loader.version}`}`
+        const loader =
+          manifest.loader.type === 'vanilla' ? 'Vanilla' : `NeoForge ${manifest.loader.version}`
+        description = `Minecraft ${manifest.minecraft} · ${loader} · plików: ${manifest.files.length}`
       } catch {
         error = 'Lokalny manifest jest niepoprawny. Wygeneruj go ponownie.'
       }

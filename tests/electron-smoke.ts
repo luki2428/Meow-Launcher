@@ -83,9 +83,14 @@ void app
       const afterChoose = await api.getState();
       const cancelled = await api.settings.chooseDirectory();
       const afterCancel = await api.getState();
+      // The MCP server needs developer mode, enforced in main; unknown clients are rejected.
+      const mcpStart = await api.mcp.start();
+      const mcpBadClient = await api.mcp.copyConfig('evil');
+      const mcpCopy = await api.mcp.copyConfig('claude');
       return {
         initial, added, afterAdd, badNick, badRam, badKey, badPlay, removed, afterRemove,
         beta, badChannel, afterChannel, chosen, afterChoose, cancelled, afterCancel,
+        mcpStart, mcpBadClient, mcpCopy,
         nodeVisible: typeof window.require,
         processVisible: typeof window.process,
         apiFrozen: Object.isFrozen(api) || !Object.getOwnPropertyDescriptor(window, 'launcher').writable
@@ -112,12 +117,17 @@ void app
     assert.equal(result.cancelled.ok, true)
     assert.equal(result.cancelled.data, null)
     assert.equal(result.afterCancel.settings.installationDirectory, target)
+    assert.equal(result.initial.mcp.running, false)
+    assert.equal(result.mcpStart.ok, false)
+    assert.equal(result.mcpStart.error.code, 'MCP_DEVELOPER_ONLY')
+    assert.equal(result.mcpBadClient.ok, false)
+    assert.equal(result.mcpCopy.ok, false)
     assert.equal(result.nodeVisible, 'undefined')
     assert.equal(result.processVisible, 'undefined')
     assert.ok(result.apiFrozen)
     assert.ok(!JSON.stringify(result).includes('fake-test-refresh-token'))
     console.log(
-      'PASS: safeStorage, sandboxed preload, account, folder and update-channel IPC, zod rejects bad payloads, play refused without an account.'
+      'PASS: safeStorage, sandboxed preload, account, folder, update-channel and MCP IPC, zod rejects bad payloads, play and MCP refused outside their modes.'
     )
     launcher.dispose()
     window.destroy()

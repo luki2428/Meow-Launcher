@@ -1,8 +1,14 @@
 # Paczka modów
 
+## Repozytorium paczki
+
+Paczka serwera ma własne repozytorium: [luki2428/meow-pack](https://github.com/luki2428/meow-pack). Trzyma `manifest.json` i pliki konfiguracji (`overrides/`). Po wypchnięciu na `main` workflow sprawdza paczkę według zasad launchera, pobiera każdy plik, porównuje sumy kontrolne i publikuje wydanie `vX.Y.Z` z gotowym manifestem. Nową wersję przygotowujesz w trybie twórcy (Ctrl+Shift+M, [opis](mcp.md)), a potem kopiujesz `developer/manifest.json` do tego repozytorium i podbijasz `version`. Szczegóły w README repozytorium.
+
+Po pierwszym wydaniu ustaw w `launcher-config/config.json` adres `https://github.com/luki2428/meow-pack/releases/latest/download/manifest.json`.
+
 ## Manifest i aktualizacje
 
-Paczkę wskazuje zdalny `launcher-config/config.json` (pole `modpack.manifestUrl`, [instrukcja](community.md#paczka)). Manifest i pliki mogą leżeć tylko na hostach wpisanych na stałe w launcher (GitHub, Modrinth CDN) — zdalna konfiguracja nie może tej listy rozszerzyć.
+Paczkę wskazuje zdalny `launcher-config/config.json` (pole `modpack.manifestUrl`, [instrukcja](community.md#paczka)). Manifest i pliki mogą leżeć tylko na hostach wpisanych na stałe w launcher (GitHub, Modrinth CDN) - zdalna konfiguracja nie może tej listy rozszerzyć.
 
 Paczkę z innego hosta skonfigurujesz lokalnie: w `instances/main/instance.json` w wybranym folderze instalacji dodaj `modpack` według [przykładu konfiguracji](../examples/online-instance.json). Lokalny wpis ma pierwszeństwo przed zdalnym:
 
@@ -36,7 +42,7 @@ Obsługiwane katalogi paczki: `mods/`, `config/`, `defaultconfigs/`, `kubejs/`. 
 
 Pobieranie używa timeoutu, trzech prób i plików tymczasowych. Wszystkie pobrania kończą się weryfikacją przed rozpoczęciem podmiany plików gry. **Anuluj** działa podczas sprawdzania i pobierania; końcowa podmiana jest nieprzerywalna z UI. Gdy manifestu nie da się pobrać, a paczka jest już zainstalowana, dok proponuje grę na zainstalowanej wersji (serwer może ją odrzucić, jeśli ma nowszą). Po awarii podczas podmiany ponowne **GRAJ** naprawia stan (może wymagać ponownego pobrania); nie jest to automatyczny rollback całej paczki.
 
-Stan i wersja są zapisywane atomowo w `instances/main/modpack-state.json`, a pobrania w sąsiednim `modpack-staging/`. Nie usuwaj pliku stanu — służy do identyfikacji zarządzanych plików i odzyskiwania po przerwanym zapisie. Wersja pojawia się na ekranie głównym po udanej synchronizacji. Zmienione lokalnie konfiguracje mogą wymagać ręcznego dostosowania do nowych wersji modów.
+Stan i wersja są zapisywane atomowo w `instances/main/modpack-state.json`, a pobrania w sąsiednim `modpack-staging/`. Nie usuwaj pliku stanu - służy do identyfikacji zarządzanych plików i odzyskiwania po przerwanym zapisie. Wersja pojawia się na ekranie głównym po udanej synchronizacji. Zmienione lokalnie konfiguracje mogą wymagać ręcznego dostosowania do nowych wersji modów.
 
 ## Konfiguracja instancji
 
@@ -62,4 +68,4 @@ Wyłącz **Własne mody** i kliknij **GRAJ**, aby uruchomić grę bez tych dodat
 
 Rejestr `user-mods-state.json` zapisuje nazwy i SHA-256 kopii. Launcher usuwa tylko niezmienione kopie z tego rejestru; pliki przejęte przez manifest paczki są chronione. Ręcznie zmieniona kopia zatrzymuje synchronizację z komunikatem, zamiast zostać usunięta. Nie edytuj rejestru ręcznie.
 
-Kolizje nazw plików oraz powtórzone identyfikatory z `fabric.mod.json` i zwykłych sekcji `[[mods]]` w metadanych Forge/NeoForge blokują start przed zmianą kopii. Analiza nie obejmuje zagnieżdżonych JAR-ów ani pełnej składni TOML. Nie potwierdza zgodności wersji, zależności czy działania wyłącznie po stronie klienta — dodatki dobierz do Minecrafta i loadera paczki. Czysty Minecraft bez loadera nie obsługuje dodatków.
+Kolizje nazw plików oraz powtórzone identyfikatory z `fabric.mod.json` i zwykłych sekcji `[[mods]]` w metadanych Forge/NeoForge blokują start przed zmianą kopii. Analiza nie obejmuje zagnieżdżonych JAR-ów ani pełnej składni TOML. Nie potwierdza zgodności wersji, zależności czy działania wyłącznie po stronie klienta - dodatki dobierz do Minecrafta i loadera paczki. Czysty Minecraft bez loadera nie obsługuje dodatków.

@@ -12,6 +12,8 @@ interface Shot {
   nav?: string
   /** CSS selector to click before the screenshot. */
   click?: string
+  /** Keyboard shortcut dispatched to the window first, e.g. Ctrl+Shift+M for the developer tools. */
+  keydown?: { code: string; ctrlKey?: boolean; shiftKey?: boolean }
 }
 
 const SHOTS: Shot[] = [
@@ -21,6 +23,7 @@ const SHOTS: Shot[] = [
   { name: 'downloading', scenario: 'downloading' },
   { name: 'running', scenario: 'running' },
   { name: 'offline', scenario: 'offline' },
+  { name: 'server-offline', scenario: 'server-offline' },
   { name: 'error', scenario: 'error' },
   { name: 'empty', scenario: 'empty' },
   { name: 'switcher', scenario: 'ready', click: 'button[aria-haspopup="menu"]' },
@@ -31,19 +34,24 @@ const SHOTS: Shot[] = [
     name: 'settings-accounts',
     scenario: 'ready',
     nav: 'Ustawienia',
-    click: 'nav[aria-label="Sekcje ustawień"] button:nth-child(2)'
+    click: 'button[data-section="accounts"]'
   },
   {
     name: 'settings-updates',
     scenario: 'ready',
     nav: 'Ustawienia',
-    click: 'nav[aria-label="Sekcje ustawień"] button:nth-child(3)'
+    click: 'button[data-section="updates"]'
   },
   {
     name: 'settings-developer',
     scenario: 'ready',
-    nav: 'Ustawienia',
-    click: 'nav[aria-label="Sekcje ustawień"] button:nth-child(4)'
+    keydown: { code: 'KeyM', ctrlKey: true, shiftKey: true }
+  },
+  {
+    name: 'settings-mcp',
+    scenario: 'ready',
+    keydown: { code: 'KeyM', ctrlKey: true, shiftKey: true },
+    click: 'button[data-section="mcp"]'
   },
   { name: 'stop-confirm', scenario: 'running', click: 'button[data-tone="danger"]' }
 ]
@@ -65,6 +73,8 @@ async function capture(shot: Shot): Promise<string[]> {
       contextIsolation: false,
       nodeIntegration: false,
       sandbox: false,
+      // In-memory session per shot, so localStorage (e.g. the Ctrl+Shift+M toggle) never leaks.
+      partition: `shot-${shot.name}`,
       // A hidden window is throttled and may hand capturePage a stale frame.
       backgroundThrottling: false
     }
@@ -89,14 +99,22 @@ async function capture(shot: Shot): Promise<string[]> {
       await new Promise((r) => setTimeout(r, 250))
     })()`
     await window.webContents.executeJavaScript(settle)
+    if (shot.keydown) {
+      await window.webContents.executeJavaScript(
+        `window.dispatchEvent(new KeyboardEvent('keydown', ${JSON.stringify(shot.keydown)}))`
+      )
+      await window.webContents.executeJavaScript(settle)
+    }
     if (shot.nav)
       await window.webContents.executeJavaScript(
         `[...document.querySelectorAll('nav button')].find((b) => b.textContent.includes(${JSON.stringify(shot.nav)}))?.click()`
       )
-    if (shot.click)
-      await window.webContents.executeJavaScript(
-        `document.querySelector(${JSON.stringify(shot.click)})?.click()`
+    if (shot.click) {
+      const clicked = await window.webContents.executeJavaScript(
+        `(() => { const el = document.querySelector(${JSON.stringify(shot.click)}); el?.click(); return Boolean(el) })()`
       )
+      if (!clicked) errors.push(`Brak elementu do kliknięcia: ${shot.click}`)
+    }
     if (shot.nav || shot.click) await window.webContents.executeJavaScript(settle)
     const rendered = await window.webContents.executeJavaScript(
       `document.getElementById('root').childElementCount`
