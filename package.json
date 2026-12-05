@@ -17,6 +17,8 @@
     "format": "prettier --write .",
     "lint": "eslint --cache .",
     "test": "esbuild tests/*.test.ts --bundle --platform=node --packages=external --outdir=out/tests --out-extension:.js=.cjs && node --test out/tests/*.test.cjs",
+    "test:ui": "electron-vite build && esbuild tests/ui-capture.ts --bundle --platform=node --external:electron --outfile=out/tests/ui-capture.cjs && esbuild tests/ui-mock-preload.ts --bundle --platform=browser --format=iife --outfile=out/tests/ui-mock-preload.js && electron out/tests/ui-capture.cjs",
+    "test:electron": "electron-vite build && esbuild tests/electron-smoke.ts --bundle --platform=node --packages=external --define:import.meta.env={} --outfile=out/tests/electron-smoke.cjs && electron out/tests/electron-smoke.cjs && esbuild tests/built-main-smoke.ts --bundle --platform=node --packages=external --outfile=out/tests/built-main-smoke.cjs && electron out/tests/built-main-smoke.cjs",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck:tests": "tsc --noEmit -p tsconfig.tests.json",
@@ -40,7 +42,6 @@
     "electron-log": "^5.4.4",
     "electron-store": "^11.0.2",
     "electron-updater": "^6.8.9",
-    "lucide-react": "^1.48.0",
     "p-limit": "^7.3.3",
     "zod": "^4.6.5"
   },
@@ -48,6 +49,9 @@
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
     "@electron-toolkit/eslint-config-ts": "^3.1.0",
     "@electron-toolkit/tsconfig": "^2.0.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/pixelify-sans": "^5.3.0",
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@types/node": "^22.19.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
@@ -59,11 +63,17 @@
     "eslint-plugin-react": "^7.37.5",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",
+    "lucide-react": "^1.48.0",
     "prettier": "^3.7.4",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",
     "sass-embedded": "^1.105.0",
     "typescript": "^5.9.3",
     "vite": "^7.2.6"
+  },
+  "allowScripts": {
+    "electron@39.8.10": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true
   }
 }

@@ -1,3 +1,11 @@
 {
-  "server": null
+  "server": null,
+  "edition": {
+    "title": "Meow Launcher",
+    "name": "Serwer modowany",
+    "status": "active",
+    "playEnabled": true,
+    "message": "Kliknij GRAJ — launcher sam przygotuje Javę, Minecrafta i paczkę."
+  },
+  "modpack": null
 }

@@ -1,5 +1,3 @@
-import type { LauncherAccount, Result } from './types'
-
 export type GameState =
   | 'idle'
   | 'preparing'
@@ -27,11 +25,17 @@ export interface LauncherProgress {
   message: string
   currentFile?: string
   bytesPerSecond?: number
+  /** Whole-operation counters, reported while the pack is downloading. */
+  filesDone?: number
+  filesTotal?: number
+  bytesDone?: number
+  bytesTotal?: number
 }
 export interface GameSnapshot {
   state: GameState
   progress?: LauncherProgress
   pid?: number
+  startedAt?: number
   exitCode?: number | null
   error?: { code: string; message: string }
 }
@@ -41,20 +45,6 @@ export interface LaunchOptions {
   minMemoryMb: number
   maxMemoryMb: number
   serverAddress?: string
-}
-export interface AuthAPI {
-  getSkin(accountId: string): Promise<Result<string | null>>
-  loginMicrosoft(): Promise<Result<LauncherAccount>>
-  loginOffline(username: string): Promise<Result<LauncherAccount>>
-  logout(accountId: string): Promise<Result<void>>
-  getAccounts(): Promise<Result<LauncherAccount[]>>
-  getSelectedAccount(): Promise<Result<LauncherAccount | null>>
-  selectAccount(accountId: string): Promise<Result<void>>
-}
-export interface MinecraftAPI {
-  launch(options: LaunchOptions): Promise<Result<void>>
-  getState(): Promise<Result<GameSnapshot>>
-  cancelInstallation(): Promise<Result<void>>
-  cancelModpackUpdate(): Promise<Result<void>>
-  onProgress(callback: (snapshot: GameSnapshot) => void): () => void
+  /** Launch the installed pack without contacting the pack source (no internet / GitHub down). */
+  offlinePack?: boolean
 }

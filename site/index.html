@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Static page: only own files, plus release data read from the public GitHub API. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Meow Launcher — pobierz launcher Minecrafta</title>
+    <meta
+      name="description"
+      content="Meow Launcher sam przygotowuje Javę, Minecrafta, loader i paczkę modów. Jeden klik i jesteś w grze."
+    />
+    <meta property="og:title" content="Meow Launcher" />
+    <meta
+      property="og:description"
+      content="Jeden klik i jesteś w grze. Pobierz launcher dla Windows."
+    />
+    <meta name="theme-color" content="#0e0c13" />
+    <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="fonts/pixelify-sans-latin-600-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./">
+        <img src="assets/logo-mark.svg" width="32" height="32" alt="" />
+        <span>Meow Launcher</span>
+      </a>
+      <nav class="top-links" aria-label="Linki">
+        <a href="https://github.com/luki2428/Meow-Launcher/releases">Wydania</a>
+        <a href="https://github.com/luki2428/Meow-Launcher">GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <img class="hero-scene" src="assets/scene.svg" alt="" />
+        <div class="hero-inner">
+          <div class="hero-copy">
+            <span class="pill">Launcher Minecraft Java Edition</span>
+            <h1>Jeden klik i&nbsp;jesteś w&nbsp;grze.</h1>
+            <p class="lead">
+              Meow Launcher sam przygotowuje Javę, Minecrafta, loader i paczkę modów. Ty logujesz
+              się i klikasz <strong>GRAJ</strong>.
+            </p>
+
+            <div class="download">
+              <a
+                id="download"
+                class="button primary"
+                href="https://github.com/luki2428/Meow-Launcher/releases/latest/download/MeowLauncher-Setup.exe"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14" />
+                </svg>
+                <span>
+                  <span class="button-label">Pobierz dla Windows</span>
+                  <span id="download-meta" class="button-meta">Najnowsza wersja stabilna</span>
+                </span>
+              </a>
+              <a id="beta" class="button ghost" href="#beta-info" hidden>
+                <span>
+                  <span class="button-label">Wersja beta</span>
+                  <span id="beta-meta" class="button-meta"></span>
+                </span>
+              </a>
+            </div>
+            <p id="status" class="status" role="status"></p>
+            <p class="small">
+              Windows 10 lub 11, 64-bit. Instalator nie ma jeszcze podpisu cyfrowego, więc Windows
+              może pokazać ostrzeżenie SmartScreen: kliknij <em>Więcej informacji</em> →
+              <em>Uruchom mimo to</em>.
+            </p>
+          </div>
+
+          <figure class="hero-shot">
+            <img
+              src="assets/launcher.png"
+              width="1120"
+              height="700"
+              alt="Ekran główny Meow Launchera z przyciskiem GRAJ"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section class="features" aria-labelledby="features-title">
+        <h2 id="features-title">Wszystko, czego potrzebujesz do gry na serwerze</h2>
+        <div class="grid">
+          <article class="card">
+            <h3>Wszystko samo</h3>
+            <p>
+              Java, Minecraft, loader i mody pobierają się automatycznie. Nie trzeba niczego
+              instalować ręcznie.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Bezpieczne logowanie</h3>
+            <p>
+              Konto Microsoft logujesz w przeglądarce — launcher nie widzi hasła. Sesja jest
+              zapisana zaszyfrowana przez system.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Sprawdzone pliki</h3>
+            <p>
+              Każdy plik paczki ma sumę kontrolną. Uszkodzony albo podmieniony plik nie trafi do
+              gry.
+            </p>
+          </article>
+          <article class="card">
+            <h3>Aktualizuje się sam</h3>
+            <p>
+              Launcher aktualizuje się w tle, a paczka przy kliknięciu GRAJ. Restart nigdy nie
+              przerywa grania.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section id="beta-info" class="beta" aria-labelledby="beta-title">
+        <div class="beta-card">
+          <h2 id="beta-title">Kanał beta</h2>
+          <p>
+            Chcesz nowości wcześniej? Zainstaluj wersję beta albo przełącz kanał w launcherze:
+            <strong>Ustawienia → Aktualizacje → Kanał aktualizacji</strong>. Beta może mieć błędy.
+            Powrót na kanał stabilny nie cofa wersji — launcher przejdzie na najbliższe stabilne
+            wydanie.
+          </p>
+          <a
+            id="beta-link"
+            class="text-link"
+            href="https://github.com/luki2428/Meow-Launcher/releases"
+            >Wszystkie wydania na GitHubie</a
+          >
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>
+        Meow Launcher to projekt społeczności. Nie jest oficjalnym produktem Minecraft i nie jest
+        zatwierdzony przez Mojang ani Microsoft ani z nimi powiązany.
+      </p>
+      <p>
+        <a href="https://github.com/luki2428/Meow-Launcher">Kod źródłowy</a> ·
+        <a href="fonts/OFL-PixelifySans.txt">Licencja Pixelify Sans</a> ·
+        <a href="fonts/OFL-PlusJakartaSans.txt">Licencja Plus Jakarta Sans</a>
+      </p>
+    </footer>
+  </body>
+</html>

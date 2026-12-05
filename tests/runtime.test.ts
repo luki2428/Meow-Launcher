@@ -296,6 +296,25 @@ for (const exitCode of [0, 1]) {
     assert.equal(processes.running, false)
   })
 }
+test('stopping the game is a normal exit, records the start time and releases the lock', async () => {
+  const processes = new GameProcessService()
+  assert.equal(processes.stop(), false)
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+    windowsHide: true
+  })
+  const states: GameSnapshot[] = []
+  const terminal = await new Promise<GameSnapshot>((resolve) => {
+    processes.monitor(child, [], (state) => {
+      states.push(state)
+      if (state.state === 'running') assert.equal(processes.stop(), true)
+      if (state.state === 'stopped' || state.state === 'error') resolve(state)
+    })
+  })
+  assert.equal(terminal.state, 'stopped')
+  assert.ok((states.find((state) => state.state === 'running')?.startedAt ?? 0) > 0)
+  assert.equal(processes.running, false)
+})
+
 test('spawn failure is handled without an unhandled child error', async () => {
   const processes = new GameProcessService()
   const child = spawn(join(tmpdir(), 'meow-nonexistent-executable.exe'))

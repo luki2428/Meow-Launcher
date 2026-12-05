@@ -64,12 +64,14 @@ export async function downloadVerified(
   url: string,
   hosts: readonly string[],
   destination: string,
-  checksum: string,
+  checksum: string | { sha256?: string; sha512?: string },
   size: number | undefined,
-  progress: (percent: number, bytesPerSecond: number) => void,
+  progress: (percent: number, bytesPerSecond: number, received: number) => void,
   signal?: AbortSignal,
   headers?: Readonly<Record<string, string>>
-): Promise<void> {
+): Promise<{ sha256: string; sha512: string }> {
+  const expected = typeof checksum === 'string' ? { sha256: checksum } : checksum
+  if (!expected.sha256 && !expected.sha512) throw new Error('Missing checksum')
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       signal?.throwIfAborted()
@@ -80,38 +82,45 @@ export async function downloadVerified(
         headers
       )
       const file = await open(destination + '.tmp', 'w')
+      let digests: { sha256: string; sha512: string }
       try {
-        const hash = createHash('sha256')
+        const sha256 = createHash('sha256')
+        const sha512 = createHash('sha512')
         let received = 0
         const started = Date.now()
         for await (const chunk of response.body!) {
           received += chunk.length
           signal?.throwIfAborted()
           if (received > (size ?? 2 * 1024 ** 3)) throw new Error('Download exceeds expected size')
-          hash.update(chunk)
+          sha256.update(chunk)
+          sha512.update(chunk)
           await file.writeFile(chunk)
           progress(
             size ? Math.floor((received / size) * 100) : 0,
-            Math.round(received / Math.max(0.001, (Date.now() - started) / 1000))
+            Math.round(received / Math.max(0.001, (Date.now() - started) / 1000)),
+            received
           )
         }
+        digests = { sha256: sha256.digest('hex'), sha512: sha512.digest('hex') }
         if (
           (size !== undefined && received !== size) ||
-          hash.digest('hex') !== checksum.toLowerCase()
+          (expected.sha256 && digests.sha256 !== expected.sha256.toLowerCase()) ||
+          (expected.sha512 && digests.sha512 !== expected.sha512.toLowerCase())
         )
           throw new LauncherError(
             'CHECKSUM_MISMATCH',
-            'Pobrany plik ma niepoprawną sumę SHA-256 lub rozmiar.'
+            'Pobrany plik ma niepoprawną sumę kontrolną lub rozmiar.'
           )
       } finally {
         await file.close()
       }
       await rename(destination + '.tmp', destination)
-      return
+      return digests
     } catch (error) {
       await rm(destination + '.tmp', { force: true })
       signal?.throwIfAborted()
       if (attempt === 2) throw error
     }
   }
+  throw new Error('Unreachable')
 }

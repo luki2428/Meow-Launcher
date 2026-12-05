@@ -1,0 +1,189 @@
+# Every push and pull request to main or beta runs the full test suite.
+# A push to main publishes vX.Y.Z (X.Y.Z = "version" in package.json) once per version.
+# A push to beta publishes vX.Y.Z-beta.N as a prerelease; only launchers on the Beta channel get it.
+# The rules live in scripts/release-plan.ts (tested in tests/release.test.ts).
+name: Testy i wydania
+
+on:
+  push:
+    branches: [main, beta]
+  pull_request:
+    branches: [main, beta]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  # Never cancel a run that may be publishing; superseded pull request runs can go.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Node 24 LTS: on Node 26 the Electron postinstall (extract-zip 2.0.1) stops extracting silently.
+  NODE_VERSION: 24
+
+jobs:
+  test:
+    name: Testy
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Sprawdź instalację Electrona
+        shell: bash
+        run: |
+          test -f node_modules/electron/path.txt || {
+            echo "::error::Electron nie rozpakował się po npm ci (brak node_modules/electron/path.txt)."
+            exit 1
+          }
+      - run: npm run typecheck
+      - run: npm run typecheck:tests
+      - run: npm run lint
+      - run: npm test
+      - name: Smoke test Electrona (preload, IPC, zbudowana aplikacja)
+        run: npm run test:electron
+      - name: Zrzuty ekranów interfejsu
+        run: npm run test:ui
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: zrzuty-ui
+          path: .smoke/ui
+          if-no-files-found: ignore
+          retention-days: 14
+
+  plan:
+    name: Plan wydania
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          # Newest stable release ("Latest" on GitHub); empty before the first one.
+          LATEST_STABLE="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
+          TAGS="$(gh api "repos/$GITHUB_REPOSITORY/tags" --paginate --jq '.[].name')"
+          export LATEST_STABLE TAGS
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/release-plan.ts --github
+
+  build:
+    name: Instalator Windows
+    needs: [test, plan]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Sprawdź instalację Electrona
+        shell: bash
+        run: |
+          test -f node_modules/electron/path.txt || {
+            echo "::error::Electron nie rozpakował się po npm ci (brak node_modules/electron/path.txt)."
+            exit 1
+          }
+      - name: Zbuduj instalator
+        shell: bash
+        env:
+          # Public Azure application ID (not a secret). Baked in at build time.
+          MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_CLIENT_ID }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$MICROSOFT_CLIENT_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::Ustaw zmienną repozytorium MICROSOFT_CLIENT_ID (Settings → Secrets and variables → Actions → Variables) na identyfikator aplikacji z Azure. Bez niej wydanie nie miałoby logowania Microsoft."
+            exit 1
+          fi
+          npx electron-vite build
+          npx electron-builder --win --publish never "-c.extraMetadata.version=$VERSION"
+
+          setup="dist/meowlauncher-$VERSION-setup.exe"
+          test -f "$setup" && test -f "$setup.blockmap" && test -f dist/latest.yml
+          grep -qxF "version: $VERSION" dist/latest.yml
+          channel=latest
+          if [ "$PRERELEASE" = "true" ]; then
+            # For GitHub, electron-builder always writes latest.yml. A beta release carries the same
+            # file as beta.yml, which the updater looks for in prereleases. (Setting publish.channel
+            # instead would bake "beta" into app-update.yml and break switching back to stable.)
+            channel=beta
+            mv dist/latest.yml dist/beta.yml
+          fi
+
+          mkdir release
+          cp "$setup" "$setup.blockmap" "dist/$channel.yml" release/
+          # Fixed name for the download page: releases/latest/download/MeowLauncher-Setup.exe
+          if [ "$channel" = "latest" ]; then cp "$setup" release/MeowLauncher-Setup.exe; fi
+          ls -l release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalator
+          path: release
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Wydanie na GitHubie
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: instalator
+          path: release
+      - name: Opublikuj wydanie
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          # A draft stays invisible to launchers until every file is uploaded.
+          # The tag is created on the exact commit that was tested and built.
+          gh release create "$TAG" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "Meow Launcher $VERSION" \
+            --generate-notes
+          if [ "$PRERELEASE" = "true" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          fi
+          echo "Opublikowano $TAG: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

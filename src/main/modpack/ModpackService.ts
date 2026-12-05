@@ -2,21 +2,58 @@ import { mkdir, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import log from 'electron-log/main'
 import type { LauncherProgress } from '../../shared/game'
+import type { OptionalModGroup, PackInfo } from '../../shared/state'
 import type { InstanceService } from '../minecraft/InstanceService'
 import { LauncherError } from '../shared/LauncherError'
 import { downloadVerified, fetchJson, trustedUrl } from '../shared/network'
 import type { InstanceConfig } from '../shared/validation'
-import { manifestSchema, type ManagedFile, type PackManifest } from './manifest'
+import {
+  enabledGroups,
+  manifestSchema,
+  matches,
+  selectedFiles,
+  type ManagedFile,
+  type ManifestFile,
+  type PackManifest,
+  type PackState
+} from './manifest'
 import { ModpackStore } from './ModpackStore'
 import { CurseForgeService } from './CurseForgeService'
 
 type Report = (progress: LauncherProgress) => void
-const key = (file: ManagedFile): string => file.path.toLowerCase()
-const preservesEdits = (file: ManagedFile): boolean => !file.path.startsWith('mods/')
+export type PackSource = NonNullable<InstanceConfig['modpack']>
+
+/** The installed pack, recorded by the last successful synchronisation. */
+export interface SavedPack {
+  info: PackInfo
+  java?: InstanceConfig['java']
+}
+
+/** Read-only comparison of the remote manifest with what is installed. */
+export interface PackInspection {
+  installed: string | null
+  latest: string
+  upToDate: boolean
+  /** Files that would be downloaded, judged from the saved state (no hashing). */
+  files: number
+  bytes: number
+  info: PackInfo
+  optional: OptionalModGroup[]
+}
+
+const key = (file: { path: string }): string => file.path.toLowerCase()
+const preservesEdits = (file: { path: string }): boolean => !file.path.startsWith('mods/')
+const countMods = (files: readonly { path: string }[]): number =>
+  files.filter((file) => file.path.startsWith('mods/') && file.path.endsWith('.jar')).length
+const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((value) => b.includes(value))
 
 export class ModpackService {
   readonly store: ModpackStore
-  constructor(private readonly instances: InstanceService) {
+  constructor(
+    private readonly instances: InstanceService,
+    private readonly optionalChoices: () => Readonly<Record<string, boolean>> = () => ({})
+  ) {
     this.store = new ModpackStore(instances)
   }
 
@@ -29,16 +66,29 @@ export class ModpackService {
     }
   }
 
-  async check(
-    config: InstanceConfig,
-    report: Report,
-    signal?: AbortSignal
-  ): Promise<PackManifest | null> {
-    if (!config.modpack) return null
-    report({ stage: 'checking', message: 'Sprawdzanie aktualizacji paczki…' })
-    log.info('Modpack: checking manifest')
+  /** Pack that can start without the pack source, or null when none is fully installed. */
+  async saved(): Promise<SavedPack | null> {
+    let state: PackState
     try {
-      const source = config.modpack
+      state = await this.store.read()
+    } catch {
+      return null
+    }
+    if (state.pending || !state.version || !state.minecraft || !state.loader) return null
+    return {
+      info: {
+        name: state.name ?? null,
+        version: state.version,
+        minecraft: state.minecraft,
+        loader: state.loader,
+        modCount: countMods(state.files)
+      },
+      java: state.java
+    }
+  }
+
+  async fetchManifest(source: PackSource, signal?: AbortSignal): Promise<PackManifest> {
+    try {
       const manifest = manifestSchema.parse(
         await fetchJson(source.manifestUrl, source.allowedHosts, signal)
       )
@@ -57,6 +107,63 @@ export class ModpackService {
     }
   }
 
+  async check(
+    config: InstanceConfig,
+    report: Report,
+    signal?: AbortSignal
+  ): Promise<PackManifest | null> {
+    if (!config.modpack) return null
+    report({ stage: 'checking', message: 'Sprawdzanie aktualizacji paczki…' })
+    log.info('Modpack: checking manifest')
+    return this.fetchManifest(config.modpack, signal)
+  }
+
+  async inspect(source: PackSource, signal?: AbortSignal): Promise<PackInspection> {
+    const manifest = await this.fetchManifest(source, signal)
+    const state = await this.store.read()
+    const enabled = enabledGroups(manifest, this.optionalChoices())
+    const wanted = selectedFiles(manifest, enabled)
+    const known = new Map(state.files.map((file) => [key(file), file]))
+    let files = 0
+    let bytes = 0
+    for (const file of wanted) {
+      const old = known.get(key(file))
+      const same =
+        old !== undefined && (file.sha256 ? old.sha256 === file.sha256 : old.sha512 === file.sha512)
+      if (same) continue
+      files++
+      bytes += file.size ?? 0
+    }
+    const choices = this.optionalChoices()
+    return {
+      installed: state.pending ? null : state.version,
+      latest: manifest.version,
+      upToDate:
+        !state.pending &&
+        state.version === manifest.version &&
+        sameSet(state.optional ?? [], enabled),
+      files,
+      bytes,
+      info: {
+        name: manifest.name ?? null,
+        version: manifest.version,
+        minecraft: manifest.minecraft,
+        loader: manifest.loader,
+        modCount: countMods(wanted)
+      },
+      optional: (manifest.optional ?? []).map((group) => ({
+        id: group.id,
+        name: group.name,
+        description: group.description,
+        default: group.default,
+        enabled: choices[group.id] ?? group.default,
+        size: manifest.files
+          .filter((file) => file.optional === group.id)
+          .reduce((sum, file) => sum + (file.size ?? 0), 0)
+      }))
+    }
+  }
+
   async synchronize(
     config: InstanceConfig,
     manifest: PackManifest,
@@ -64,7 +171,12 @@ export class ModpackService {
     signal?: AbortSignal
   ): Promise<void> {
     if (!config.modpack) throw new Error('Missing modpack source')
+    const source = config.modpack
     const previous = await this.store.read()
+    const enabled = enabledGroups(manifest, this.optionalChoices())
+    const wanted = manifest.files
+      .map((file, index) => ({ file, index }))
+      .filter(({ file }) => !file.optional || enabled.includes(file.optional))
     report({
       stage: 'checking',
       message:
@@ -78,71 +190,96 @@ export class ModpackService {
       const actual = await this.store.hash(await this.store.target(file.path))
       if (!known.has(key(file)) || actual === file.sha256) known.set(key(file), file)
     }
-    const current = new Set(manifest.files.map(key))
-    const staged: { file: ManagedFile; path: string }[] = []
-    const managed: ManagedFile[] = []
+    const current = new Set(wanted.map(({ file }) => key(file)))
+    // Kept in manifest order; a slot stays empty for a user-created file we must not claim.
+    const entries: (ManagedFile | undefined)[] = []
+    const record = (
+      file: ManifestFile,
+      digests: { sha256: string; sha512: string }
+    ): ManagedFile =>
+      file.sha512
+        ? { path: file.path, sha256: digests.sha256, sha512: digests.sha512 }
+        : { path: file.path, sha256: digests.sha256 }
+    const queue: { file: ManifestFile; index: number; slot: number }[] = []
+    const staged: { file: ManifestFile; path: string }[] = []
     const staging = await this.store.checked(join(this.instances.root('main'), 'modpack-staging'))
     await mkdir(staging, { recursive: true })
     let preserved = 0
     try {
-      for (const [index, file] of manifest.files.entries()) {
+      // Pass 1: hash what is on disk, so the download total is known before anything starts.
+      for (const [slot, { file, index }] of wanted.entries()) {
         signal?.throwIfAborted()
         report({
           stage: 'verifying',
           message: `Sprawdzanie ${file.path}`,
           currentFile: file.path,
-          progress: Math.floor((index / Math.max(1, manifest.files.length)) * 100)
+          progress: Math.floor((slot / Math.max(1, wanted.length)) * 100),
+          filesDone: slot,
+          filesTotal: wanted.length
         })
-        const target = await this.store.target(file.path)
-        const actual = await this.store.hash(target)
+        const actual = await this.store.hashes(await this.store.target(file.path))
         const old = known.get(key(file))
         if (
           actual !== null &&
-          actual !== file.sha256 &&
+          !matches(actual, file) &&
           preservesEdits(file) &&
-          actual !== old?.sha256
+          actual.sha256 !== old?.sha256
         ) {
           preserved++
           // Keep the original baseline; never claim ownership of a user's existing file.
-          if (old) managed.push(old)
+          entries[slot] = old
           continue
         }
-        managed.push({ path: file.path, sha256: file.sha256 })
-        if (actual === file.sha256) continue
+        if (actual && matches(actual, file)) entries[slot] = record(file, actual)
+        else queue.push({ file, index, slot })
+      }
+
+      // Pass 2: download into staging; nothing in the game folder changes yet.
+      const sized = queue.every(({ file }) => file.size !== undefined)
+      const bytesTotal = queue.reduce((sum, { file }) => sum + (file.size ?? 0), 0)
+      let bytesDone = 0
+      for (const [done, { file, index, slot }] of queue.entries()) {
+        signal?.throwIfAborted()
         const path = await this.store.checked(join(staging, `${index}.download`))
         await this.store.checked(path + '.tmp')
         staged.push({ file, path })
         log.info('Modpack: downloading', file.path)
-        const source = file.curseforge
+        const origin = file.curseforge
           ? await new CurseForgeService().resolve(file.curseforge, signal)
-          : { url: file.url!, hosts: config.modpack.allowedHosts, headers: undefined }
-        await downloadVerified(
-          source.url,
-          source.hosts,
+          : { url: file.url!, hosts: source.allowedHosts, headers: undefined }
+        const digests = await downloadVerified(
+          origin.url,
+          origin.hosts,
           path,
-          file.sha256,
+          { sha256: file.sha256, sha512: file.sha512 },
           file.size,
-          (progress, bytesPerSecond) =>
+          (_percent, bytesPerSecond, received) =>
             report({
               stage: 'downloading',
               message: `Pobieranie ${file.path}`,
               currentFile: file.path,
-              progress,
-              bytesPerSecond
+              progress:
+                sized && bytesTotal > 0
+                  ? Math.min(100, Math.floor(((bytesDone + received) / bytesTotal) * 100))
+                  : Math.floor((done / queue.length) * 100),
+              bytesPerSecond,
+              filesDone: done,
+              filesTotal: queue.length,
+              bytesDone: bytesDone + received,
+              bytesTotal: sized ? bytesTotal : undefined
             }),
           signal,
-          source.headers
+          origin.headers
         )
+        bytesDone += file.size ?? 0
+        entries[slot] = record(file, digests)
       }
       signal?.throwIfAborted()
+      const managed = entries.filter((entry): entry is ManagedFile => entry !== undefined)
       // All downloads are verified before replacement/deletion starts. A journal prevents
       // partially committed files becoming untracked if the app or machine stops here.
       report({ stage: 'installing', message: `Instalowanie paczki ${manifest.version}…` })
-      await this.store.write({
-        version: previous.version,
-        files: [...known.values()],
-        pending: managed
-      })
+      await this.store.write({ ...previous, files: [...known.values()], pending: managed })
       for (const { file, path } of staged) {
         const target = await this.store.target(file.path)
         await mkdir(dirname(target), { recursive: true })
@@ -155,7 +292,15 @@ export class ModpackService {
         if (preservesEdits(file) && actual !== null && actual !== file.sha256) continue
         await rm(target, { force: true })
       }
-      await this.store.write({ version: manifest.version, files: managed })
+      await this.store.write({
+        version: manifest.version,
+        files: managed,
+        name: manifest.name,
+        minecraft: manifest.minecraft,
+        loader: manifest.loader,
+        java: manifest.java,
+        optional: enabled
+      })
       log.info(
         'Modpack: ready',
         manifest.version,

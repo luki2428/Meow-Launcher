@@ -11,12 +11,24 @@ export interface GameSession {
 }
 export class AuthService {
   private readonly serial = pLimit(1)
+  private loginAbort?: AbortController
   constructor(
     readonly accounts: AccountStore,
     private readonly microsoft: Pick<MicrosoftAuthService, 'login' | 'refresh'>
   ) {}
   loginMicrosoft(): Promise<LauncherAccount> {
-    return this.serial(() => this.microsoft.login())
+    this.loginAbort?.abort()
+    const abort = new AbortController()
+    this.loginAbort = abort
+    return this.serial(() => this.microsoft.login(abort.signal)).finally(() => {
+      if (this.loginAbort === abort) this.loginAbort = undefined
+    })
+  }
+  /** Stops waiting for the browser; the pending login rejects with MICROSOFT_LOGIN_CANCELLED. */
+  cancelMicrosoftLogin(): boolean {
+    if (!this.loginAbort) return false
+    this.loginAbort.abort()
+    return true
   }
   loginOffline(username: string): Promise<LauncherAccount> {
     return this.serial(() => {

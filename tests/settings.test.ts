@@ -75,3 +75,106 @@ test('rejects malformed preferences and unavailable directories without partial 
     assert.deepEqual(service.getSettings(), before)
   }
 })
+
+test('one damaged field falls back alone; accounts, folder and other fields survive', (t) => {
+  const root = fixture(t)
+  const service = new SettingsService(root)
+  service.saveOfflineAccount('Steve', undefined)
+  service.saveOfflineAccount('Alex', undefined)
+  const saved = JSON.parse(readFileSync(join(root, 'settings.json'), 'utf8'))
+  writeFileSync(
+    join(root, 'settings.json'),
+    JSON.stringify({
+      ...saved,
+      windowWidth: 'huge',
+      afterLaunch: 'explode',
+      updateChannel: 'nightly',
+      optionalMods: { shaders: true, 'Bad Id': true },
+      accounts: [...saved.accounts, { type: 'offline', username: 'x', uuid: 'nope' }]
+    })
+  )
+  const reloaded = new SettingsService(root)
+  const settings = reloaded.getSettings()
+  assert.ok(reloaded.warning?.includes('domyślne'))
+  assert.equal(settings.windowWidth, 1280)
+  assert.equal(settings.afterLaunch, 'minimize')
+  assert.equal(settings.updateChannel, 'stable')
+  assert.deepEqual(settings.optionalMods, {})
+  assert.deepEqual(
+    settings.accounts.map((account) => account.username),
+    ['Steve', 'Alex']
+  )
+  assert.equal(settings.selectedAccount, saved.selectedAccount)
+  assert.equal(settings.windowHeight, saved.windowHeight)
+  assert.equal(settings.installationDirectory, root)
+})
+
+test('unreadable settings keep defaults and warn; removing the selected account selects another', (t) => {
+  const root = fixture(t)
+  writeFileSync(join(root, 'settings.json'), '{ not json')
+  const broken = new SettingsService(root)
+  assert.ok(broken.warning)
+  assert.deepEqual(broken.getSettings().accounts, [])
+
+  const service = new SettingsService(fixture(t))
+  service.saveOfflineAccount('Steve', undefined)
+  service.saveOfflineAccount('Alex', undefined)
+  const alex = service.getSettings().selectedAccount
+  const steve = service.getSettings().accounts.find((account) => account.username === 'Steve')
+  assert.ok(service.removeAccount(alex).ok)
+  assert.equal(service.getSettings().selectedAccount, steve?.uuid)
+  assert.ok(service.removeAccount(steve?.uuid).ok)
+  assert.equal(service.getSettings().selectedAccount, null)
+})
+
+test('optional mod choices and after-launch behaviour are validated and persisted', (t) => {
+  const root = fixture(t)
+  const service = new SettingsService(root)
+  assert.equal(service.setOptionalMod('shaders', true).ok, true)
+  assert.equal(service.setOptionalMod('../x', true).ok, false)
+  assert.equal(service.setOptionalMod('minimap', 'yes').ok, false)
+  assert.equal(service.savePreferences({ ...preferences(service), afterLaunch: 'hide' }).ok, true)
+  assert.equal(service.savePreferences({ ...preferences(service), afterLaunch: 'x' }).ok, false)
+  const reloaded = new SettingsService(root).getSettings()
+  assert.deepEqual(reloaded.optionalMods, { shaders: true })
+  assert.equal(reloaded.afterLaunch, 'hide')
+})
+
+test('update channel defaults to stable, accepts only stable or beta and survives a restart', (t) => {
+  const root = fixture(t)
+  const service = new SettingsService(root)
+  assert.equal(service.getSettings().updateChannel, 'stable')
+  assert.equal(service.setUpdateChannel('nightly').ok, false)
+  assert.equal(service.setUpdateChannel('beta').ok, true)
+  assert.equal(new SettingsService(root).getSettings().updateChannel, 'beta')
+  assert.equal(service.setUpdateChannel('stable').ok, true)
+  assert.equal(new SettingsService(root).getSettings().updateChannel, 'stable')
+})
+
+test('the channel follows the installed build until the user picks one', (t) => {
+  const root = fixture(t)
+  const stable = new SettingsService(root)
+  stable.saveOfflineAccount('Steve', undefined)
+  // Installing a beta over a stable install moves it to beta; other settings stay.
+  const beta = new SettingsService(root, 'beta')
+  assert.equal(beta.getSettings().updateChannel, 'beta')
+  assert.equal(beta.getSettings().accounts.length, 1)
+  assert.equal(beta.setUpdateChannel('stable').ok, true)
+  // The explicit choice wins over the default of the installed build.
+  assert.equal(new SettingsService(root, 'beta').getSettings().updateChannel, 'stable')
+  new SettingsService(root, 'beta').rememberChannel()
+  assert.equal(new SettingsService(root).getSettings().updateChannel, 'stable')
+})
+
+test('a started beta remembers its channel, so the next stable update keeps the tester on beta', (t) => {
+  const root = fixture(t)
+  new SettingsService(root, 'beta').rememberChannel()
+  // After updating to a stable build the default would be stable; the saved beta wins.
+  assert.equal(new SettingsService(root).getSettings().updateChannel, 'beta')
+
+  // An unreadable settings file is never overwritten just by starting the launcher.
+  const broken = fixture(t)
+  writeFileSync(join(broken, 'settings.json'), '{ not json')
+  new SettingsService(broken, 'beta').rememberChannel()
+  assert.equal(readFileSync(join(broken, 'settings.json'), 'utf8'), '{ not json')
+})

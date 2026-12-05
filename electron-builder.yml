@@ -4,13 +4,18 @@ directories:
   buildResources: build
 files:
   - '!{.smoke,.npm-cache,.git,.github}/**'
+  # Test bundles (incl. a preload built without context isolation) never ship.
+  - '!out/tests/**'
   - '!**/.vscode/*'
   - '!{src,tests,examples,docs}/*'
+  # Download page, CI helpers and the remote community config are not part of the app.
+  - '!{site,scripts,launcher-config}/**'
   - '!electron.vite.config.{js,ts,mjs,cjs}'
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,.editorconfig}'
   - '!{README.md,AGENTS.md,CHANGELOG.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.tests.json}'
+  - '!*.tsbuildinfo'
 asarUnpack:
   - resources/**
 win:
@@ -38,6 +43,8 @@ linux:
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+# Only for app-update.yml inside the app. CI builds with --publish never and creates the
+# GitHub release itself (stable: vX.Y.Z, beta: vX.Y.Z-beta.N as a prerelease with beta.yml).
 publish:
   provider: github
   owner: luki2428

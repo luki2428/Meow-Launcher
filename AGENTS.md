@@ -76,19 +76,21 @@ Przykładowa struktura:
 
 ```text
 src/main/
-├── index.ts
-├── ipc/
-│   └── registerHandlers.ts
+├── index.ts                 # cykl życia aplikacji
+├── ipc/registerIpc.ts       # jedyny most: sender check + zod na każdym kanale
+├── windows/createWindow.ts  # okno bez ramki, zasobnik po starcie gry
 ├── services/
-│   ├── ConfigService.ts
+│   ├── createLauncher.ts    # składanie zależności
+│   ├── LauncherService.ts   # kontroler: jeden LauncherState dla UI
+│   ├── CommunityService.ts  # config.json, news, changelog, PACK_HOSTS
 │   ├── ServerStatusService.ts
-│   ├── DownloadService.ts
-│   ├── ModpackService.ts
-│   ├── JavaService.ts
-│   ├── MinecraftService.ts
-│   ├── AuthService.ts
-│   └── SettingsService.ts
-└── types/
+│   ├── SettingsService.ts
+│   └── UpdateService.ts
+├── modpack/                # manifest, ModpackService, własne mody
+├── minecraft/               # instalacja, adapter XMCL, proces gry
+├── auth/                    # Microsoft (MSAL), konta, sesje
+├── java/
+└── shared/                  # walidacja, sieć, błędy
 ```
 
 ---
@@ -110,11 +112,13 @@ Wystawiamy jedynie konkretne API przez `contextBridge`.
 Przykład:
 
 ```ts
-window.launcher.getServerStatus()
-window.launcher.play()
-window.launcher.loginMicrosoft()
-window.launcher.setRam(8192)
+window.launcher.onState((state) => render(state))
+window.launcher.game.play()
+window.launcher.accounts.loginMicrosoft()
+window.launcher.settings.update({ ram: 8192 })
 ```
+
+Kontrakt jest w `src/shared/api.ts`; kanały w `src/shared/ipc.ts`.
 
 Nie należy wystawiać API typu:
 
@@ -135,20 +139,18 @@ Przykładowa struktura:
 
 ```text
 src/renderer/src/
-├── App.tsx
-├── pages/
-│   ├── Home.tsx
-│   ├── Login.tsx
-│   └── Settings.tsx
-├── components/
-│   ├── PlayButton.tsx
-│   ├── ServerStatus.tsx
-│   ├── ProgressBar.tsx
-│   └── Sidebar.tsx
-├── hooks/
-├── types/
-└── styles/
+├── App.tsx                  # powłoka: logowanie albo pasek + ekrany, okno potwierdzeń
+├── screens/                 # Home, Login, Pack, News, Settings
+├── components/              # Dock, AccountMenu, Titlebar, Sidebar, ui (Button, Toggle…)
+├── lib/
+│   ├── dock.ts              # deriveDock(state): czysta logika stanów przycisku GRAJ
+│   ├── format.ts            # polskie formatowanie (bajty, liczby mnogie, czas)
+│   └── launcher.ts          # api(), useLauncher(), useNow()
+├── mock/mockLauncher.ts     # podgląd UI bez Electrona (?scenario=…)
+└── styles/                  # tokeny z Figmy (global.scss), lokalne fonty
 ```
+
+UI nie trzyma własnej kopii logiki: stan przychodzi z Main, a widok doku liczy `deriveDock`. Treści z GitHuba wyświetlamy jako zwykły tekst (`white-space: pre-line`), nigdy jako HTML.
 
 ---
 
@@ -393,13 +395,13 @@ Przykładowy wspólny model:
 ```ts
 type Account =
   | {
-      type: "microsoft"
+      type: 'microsoft'
       username: string
       uuid: string
       accessToken: string
     }
   | {
-      type: "offline"
+      type: 'offline'
       username: string
       uuid: string
     }
@@ -456,11 +458,7 @@ Przykład:
 Obsługiwane stany mogą obejmować:
 
 ```ts
-type EditionStatus =
-  | "active"
-  | "maintenance"
-  | "coming-soon"
-  | "ended"
+type EditionStatus = 'active' | 'maintenance' | 'coming-soon' | 'ended'
 ```
 
 Jeśli `playEnabled` jest `false`, launcher może zablokować przycisk `GRAJ` i pokazać odpowiedni komunikat.
@@ -479,6 +477,12 @@ GitHub może służyć do przechowywania:
 - statusu edycji,
 - informacji o najnowszej wersji,
 - release'ów launchera.
+
+Wydania launchera tworzy GitHub Actions (`.github/workflows/release.yml`): push do `main` publikuje
+stabilne `vX.Y.Z`, push do `beta` prerelease `vX.Y.Z-beta.N`. `version` w `package.json` to zawsze
+następna wersja `X.Y.Z`; reguły są w `scripts/release-plan.ts` (z testami). Launcher ma kanał
+Stabilny/Beta (`updateChannel`), nigdy nie ustawia `autoUpdater.channel` i nie pozwala na downgrade.
+Szczegóły: `docs/launcher-updates.md`.
 
 Przykład:
 
@@ -501,7 +505,7 @@ Ustawienia lokalne przechowujemy w katalogu danych aplikacji Electron.
 Preferowane:
 
 ```ts
-app.getPath("userData")
+app.getPath('userData')
 ```
 
 Przykładowe dane:
@@ -590,10 +594,7 @@ W kodzie warto używać własnych kodów błędów.
 Przykład:
 
 ```ts
-throw new LauncherError(
-  "MODPACK_DOWNLOAD_FAILED",
-  "Nie udało się pobrać aktualizacji."
-)
+throw new LauncherError('MODPACK_DOWNLOAD_FAILED', 'Nie udało się pobrać aktualizacji.')
 ```
 
 ---
@@ -763,11 +764,12 @@ Gdy użytkownik prosi o implementację:
 18. Przy nowych zależnościach sprawdź, czy są nadal utrzymywane i sensowne dla Electron/Node.
 19. Nie implementuj funkcji „na zapas”, jeśli nie jest potrzebna w aktualnym etapie.
 20. Po zmianie uruchom odpowiednie:
-   - typecheck,
-   - lint,
-   - testy,
-   - build,
-   jeśli są dostępne.
+
+- typecheck,
+- lint,
+- testy,
+- build,
+  jeśli są dostępne.
 
 ---
 

@@ -13,11 +13,19 @@ export function redactLine(line: string, secrets: string[]): string {
 }
 export class GameProcessService {
   private child?: ChildProcess
+  private stopping = false
   get running(): boolean {
     return this.child !== undefined
   }
+  /** Ends the game process. A requested stop is reported as a normal exit, not a crash. */
+  stop(): boolean {
+    if (!this.child) return false
+    this.stopping = true
+    return this.child.kill()
+  }
   monitor(child: ChildProcess, secrets: string[], update: (snapshot: GameSnapshot) => void): void {
     this.child = child
+    this.stopping = false
     let finished = false
     const finish = (snapshot: GameSnapshot): void => {
       if (finished) return
@@ -60,7 +68,7 @@ export class GameProcessService {
     child.once('close', (code, signal) => {
       log.info('Minecraft: exit', code, signal)
       finish(
-        code === 0
+        code === 0 || this.stopping
           ? { state: 'stopped', exitCode: code }
           : {
               state: 'error',
@@ -77,6 +85,7 @@ export class GameProcessService {
       update({
         state: 'running',
         pid: child.pid,
+        startedAt: Date.now(),
         progress: { stage: 'running', message: 'Minecraft jest uruchomiony.' }
       })
     }

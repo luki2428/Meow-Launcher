@@ -1,7 +1,47 @@
 {
-  "version": "1.0.0",
+  "version": "1.5.0",
+  "name": "Meow Pack",
   "minecraft": "1.21.1",
-  "java": { "majorVersion": 21, "architecture": "x64" },
-  "loader": { "type": "neoforge", "version": "21.1.172" },
-  "files": []
+  "java": {
+    "majorVersion": 21,
+    "architecture": "x64"
+  },
+  "loader": {
+    "type": "neoforge",
+    "version": "21.1.172"
+  },
+  "optional": [
+    {
+      "id": "shaders",
+      "name": "Shadery (Iris + Complementary)",
+      "description": "Ładne światło i cienie. Wymaga mocniejszej karty.",
+      "default": false
+    }
+  ],
+  "files": [
+    {
+      "path": "mods/example-from-modrinth.jar",
+      "url": "https://cdn.modrinth.com/data/PROJECT/versions/VERSION/example.jar",
+      "sha512": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "size": 123456
+    },
+    {
+      "path": "mods/example-from-releases.jar",
+      "url": "https://github.com/OWNER/REPO/releases/download/v1.5.0/example.jar",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size": 654321
+    },
+    {
+      "path": "mods/iris.jar",
+      "url": "https://cdn.modrinth.com/data/PROJECT/versions/VERSION/iris.jar",
+      "sha512": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "size": 2400000,
+      "optional": "shaders"
+    },
+    {
+      "path": "config/example.toml",
+      "url": "https://raw.githubusercontent.com/OWNER/REPO/v1.5.0/config/example.toml",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ]
 }

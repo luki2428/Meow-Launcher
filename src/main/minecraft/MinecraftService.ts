@@ -10,8 +10,13 @@ import type { MinecraftLauncherAdapter } from './MinecraftLauncherAdapter'
 import type { GameProcessService } from './GameProcessService'
 import { launchSchema } from '../shared/validation'
 import { LauncherError, safeError } from '../shared/LauncherError'
-import type { ModpackService } from '../modpack/ModpackService'
+import type { ModpackService, PackSource } from '../modpack/ModpackService'
 import type { UserModsService } from '../modpack/UserModsService'
+
+export interface MinecraftServiceOptions {
+  /** Pack source used when instance.json does not name one (remote launcher config). */
+  packSource?: () => Promise<PackSource | null>
+}
 
 export class MinecraftService {
   readonly events = new EventEmitter()
@@ -27,13 +32,29 @@ export class MinecraftService {
       'ensureMinecraftInstalled' | 'ensureLoaderInstalled'
     >,
     private readonly adapter: Pick<MinecraftLauncherAdapter, 'launch'>,
-    private readonly processes: Pick<GameProcessService, 'running'>,
-    private readonly modpack?: Pick<ModpackService, 'check' | 'synchronize'>,
+    private readonly processes: Pick<GameProcessService, 'running'> &
+      Partial<Pick<GameProcessService, 'stop'>>,
+    private readonly modpack?: Pick<ModpackService, 'check' | 'synchronize'> &
+      Partial<Pick<ModpackService, 'saved'>>,
     readonly userMods?: Pick<UserModsService, 'directory' | 'synchronize'>,
-    private readonly userModsEnabled: () => boolean = () => true
+    private readonly userModsEnabled: () => boolean = () => true,
+    private readonly options: MinecraftServiceOptions = {}
   ) {}
+  get busy(): boolean {
+    return this.preparing || this.processes.running
+  }
+  /** Ends the running game. Returns false when nothing was running. */
+  stop(): boolean {
+    if (!this.processes.running || !this.processes.stop) return false
+    log.info('Minecraft: stop requested')
+    return this.processes.stop()
+  }
   getState(): GameSnapshot {
     return structuredClone(this.snapshot)
+  }
+  /** Forgets a finished failure, e.g. after the user signed in again. */
+  clearError(): void {
+    if (this.snapshot.state === 'error' && !this.busy) this.update({ state: 'idle' })
   }
   cancelModpackUpdate(): void {
     this.cancelInstallation()
@@ -51,9 +72,6 @@ export class MinecraftService {
     this.events.emit('state', this.getState())
   }
   private report = (progress: LauncherProgress): void => {
-    if (this.installationAbort?.signal.aborted) {
-      progress = { stage: progress.stage, message: 'Anulowanie instalacji…' }
-    }
     if (this.installationAbort?.signal.aborted) {
       progress = { stage: progress.stage, message: 'Anulowanie instalacji…' }
     }
@@ -80,7 +98,6 @@ export class MinecraftService {
       this.stage('preparing', 'checking', 'Sprawdzanie instancji…')
       let config = await this.instances.load(options.instanceId)
       signal.throwIfAborted()
-      signal.throwIfAborted()
       if (!config.playEnabled)
         throw new LauncherError(
           'PLAY_DISABLED',
@@ -89,8 +106,28 @@ export class MinecraftService {
       this.stage('preparing', 'auth', 'Sprawdzanie sesji konta…')
       await this.auth.getValidMinecraftSession(options.accountId)
       signal.throwIfAborted()
+      if (options.offlinePack) {
+        // Start exactly what was installed last time; nothing is fetched or verified remotely.
+        const saved = await this.modpack?.saved?.()
+        if (!saved)
+          throw new LauncherError(
+            'PACK_OFFLINE_UNAVAILABLE',
+            'Brak kompletnie zainstalowanej paczki. Połącz się z internetem i kliknij GRAJ.'
+          )
+        log.info('Minecraft: offline pack', saved.info.version)
+        config = {
+          ...config,
+          minecraft: saved.info.minecraft,
+          loader: saved.info.loader,
+          java: saved.java ?? config.java
+        }
+      } else if (!config.modpack && this.options.packSource) {
+        this.stage('updating-modpack', 'checking', 'Pobieranie konfiguracji paczki…')
+        const source = await this.options.packSource()
+        if (source) config = { ...config, modpack: source }
+      }
       signal.throwIfAborted()
-      if (config.modpack && this.modpack) {
+      if (!options.offlinePack && config.modpack && this.modpack) {
         this.stage('updating-modpack', 'checking', 'Sprawdzanie aktualizacji paczki…')
         try {
           const manifest = await this.modpack.check(
@@ -134,7 +171,6 @@ export class MinecraftService {
         this.report,
         signal
       )
-      signal.throwIfAborted()
       signal.throwIfAborted()
       const session = await this.auth.getValidMinecraftSession(options.accountId)
       await this.userMods?.synchronize(

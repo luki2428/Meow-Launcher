@@ -1,0 +1,54 @@
+.bar {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding-left: 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  -webkit-app-region: drag;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+
+.name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.product {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.version {
+  margin-right: 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.control {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 36px;
+  color: var(--text-secondary);
+  -webkit-app-region: no-drag;
+
+  &:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+}
+
+.close:hover {
+  background: #c42b1c;
+  color: #fff;
+}

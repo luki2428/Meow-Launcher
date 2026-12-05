@@ -5,6 +5,7 @@ out
 
 # Caches
 .eslintcache
+*.tsbuildinfo
 .npm-cache/
 .smoke/
 

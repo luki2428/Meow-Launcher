@@ -18,6 +18,11 @@ export default defineConfig(({ mode }) => ({
   },
   preload: {},
   renderer: {
+    build: {
+      minify: true,
+      // The CSP allows fonts only from 'self', so they must stay files, never data: URLs.
+      assetsInlineLimit: (file: string) => (/\.(woff2?|ttf|otf)$/i.test(file) ? false : undefined)
+    },
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src'),

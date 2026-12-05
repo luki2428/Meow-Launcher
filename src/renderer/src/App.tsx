@@ -1,164 +1,150 @@
-import { useEffect, useRef, useState } from 'react'
-import { Newspaper } from 'lucide-react'
-import { Community } from './components/Community'
-import { Button } from './components/Button'
-import { Modal } from './components/Modal'
-import { Accounts } from './components/Accounts'
-import { AccountAvatar } from './components/AccountAvatar'
-import { LauncherUpdate } from './components/LauncherUpdate'
-import { useLauncher } from './hooks/useLauncher'
-import { Home } from './pages/Home'
-import { Settings } from './pages/Settings'
+import { TriangleAlert } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import style from './App.module.scss'
-import logo from '../../../resources/branding/meow-paw.svg'
+import { ConfirmDialog } from './components/ConfirmDialog'
+import { Sidebar } from './components/Sidebar'
+import { Titlebar } from './components/Titlebar'
+import { AppContext, type AppActions, type ConfirmOptions, type Screen } from './lib/app'
+import { LauncherProvider } from './components/LauncherProvider'
+import { api, useLauncher } from './lib/launcher'
+import { Home } from './screens/Home'
+import { Login, MicrosoftWait } from './screens/Login'
+import { News } from './screens/News'
+import { Pack } from './screens/Pack'
+import { Settings } from './screens/Settings'
 
-function App(): React.JSX.Element {
-  const { snapshot, error, reload, updateSettings } = useLauncher()
-  const [modal, setModal] = useState<'settings' | 'accounts' | 'community' | null>(null)
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
-  const accountMenu = useRef<HTMLDivElement>(null)
-  const accountTrigger = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!accountMenuOpen) return
-    const closeOutside = (event: PointerEvent): void => {
-      if (event.target instanceof Node && !accountMenu.current?.contains(event.target)) {
-        setAccountMenuOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    return () => document.removeEventListener('pointerdown', closeOutside)
-  }, [accountMenuOpen])
+const SEEN_NEWS = 'meow:seen-news'
+
+export default function App(): React.JSX.Element {
   return (
-    <div className={style.appShell}>
-      <header className={style.header}>
-        <div className={style.brand}>
-          <img className={style.logo} src={logo} alt="" aria-hidden="true" />
-          <span>
-            meow<span className={style.brandSub}>MINECRAFT LAUNCHER</span>
-          </span>
-        </div>
-        <div className={style.headerActions}>
-          <button
-            className={style.communityButton}
-            aria-label="Aktualności i changelog"
-            title="Aktualności i changelog"
-            aria-haspopup="dialog"
-            disabled={!snapshot}
-            onClick={() => {
-              setAccountMenuOpen(false)
-              setModal('community')
-            }}
-          >
-            <Newspaper size={21} aria-hidden="true" />
-          </button>
-          <div
-            className={style.accountMenu}
-            ref={accountMenu}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) setAccountMenuOpen(false)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && accountMenuOpen) {
-                event.preventDefault()
-                setAccountMenuOpen(false)
-                accountTrigger.current?.focus()
-              }
-            }}
-          >
-            <button
-              ref={accountTrigger}
-              className={style.account}
-              onClick={() =>
-                snapshot?.account ? setAccountMenuOpen((open) => !open) : setModal('accounts')
-              }
-              disabled={!snapshot}
-              aria-haspopup={snapshot?.account ? undefined : 'dialog'}
-              aria-expanded={snapshot?.account ? accountMenuOpen : undefined}
-              aria-controls={snapshot?.account && accountMenuOpen ? 'account-options' : undefined}
-            >
-              <AccountAvatar key={snapshot?.account?.id} account={snapshot?.account ?? null} />
-              <span>
-                <strong>{snapshot?.account?.username ?? 'Zaloguj się'}</strong>
-                {snapshot?.account && (
-                  <small>
-                    {snapshot.account.type === 'microsoft' ? 'Konto Microsoft' : 'Nonpremium'}
-                  </small>
-                )}
-              </span>
-              <span aria-hidden="true">⌄</span>
-            </button>
-            {snapshot?.account && accountMenuOpen && (
-              <div className={style.accountDropdown} id="account-options">
-                <button
-                  aria-haspopup="dialog"
-                  onClick={() => {
-                    setAccountMenuOpen(false)
-                    accountTrigger.current?.focus()
-                    setModal('accounts')
-                  }}
-                >
-                  Zmień konto
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </header>
-      <main className={style.main}>
-        {error ? (
-          <section role="alert">
-            <h1>Nie udało się wczytać launchera</h1>
-            <p>{error}</p>
-            <Button onClick={() => void reload()}>Spróbuj ponownie</Button>
-          </section>
-        ) : !snapshot ? (
-          <p role="status">Wczytywanie launchera…</p>
-        ) : (
-          <Home snapshot={snapshot} onSettings={() => setModal('settings')} />
-        )}
-      </main>
-      <footer className={style.footer}>
-        <span>MEOW LAUNCHER / {snapshot?.version ?? '…'}</span>
-        <LauncherUpdate />
-      </footer>
-      {modal && snapshot && (
-        <Modal
-          title={
-            modal === 'settings'
-              ? 'Ustawienia'
-              : modal === 'community'
-                ? 'Aktualności i changelog'
-                : 'Dołącz do gry'
-          }
-          compact={modal === 'accounts'}
-          fixedHeight={modal === 'settings'}
-          onClose={() => setModal(null)}
-        >
-          {modal === 'community' ? (
-            <Community content={snapshot.community} />
-          ) : modal === 'settings' ? (
-            <Settings
-              snapshot={snapshot}
-              onDeveloperUpdate={async (action) => {
-                const result = await updateSettings(action)
-                if (result.ok) await reload()
-                return result
+    <LauncherProvider fallback={<div className={style.loading} aria-busy="true" />}>
+      <Shell />
+    </LauncherProvider>
+  )
+}
+
+interface PendingConfirm extends ConfirmOptions {
+  resolve(value: boolean): void
+}
+
+function Shell(): React.JSX.Element {
+  const { state, notify } = useLauncher()
+  const [screen, setScreen] = useState<Screen>('home')
+  const [pending, setPending] = useState<PendingConfirm | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
+  const signingInRef = useRef(false)
+  const [seenNews, setSeenNews] = useState(() => readSeen())
+
+  const loginMicrosoft = useCallback(async () => {
+    if (signingInRef.current) return
+    signingInRef.current = true
+    setSigningIn(true)
+    try {
+      const result = await api().accounts.loginMicrosoft()
+      if (result.ok) notify(`Zalogowano jako ${result.data.username}.`, 'success')
+      else if (result.error.code !== 'MICROSOFT_LOGIN_CANCELLED') notify(result.error.message)
+    } catch {
+      notify('Launcher nie odpowiedział. Uruchom go ponownie.')
+    } finally {
+      signingInRef.current = false
+      setSigningIn(false)
+    }
+  }, [notify])
+
+  const confirm = useCallback(
+    (options: ConfirmOptions) =>
+      new Promise<boolean>((resolve) => {
+        setPending((current) => {
+          current?.resolve(false)
+          return { ...options, resolve }
+        })
+      }),
+    []
+  )
+
+  const latestNews = state.community.news[0]?.id ?? state.community.changelog[0]?.id ?? null
+  const navigate = useCallback(
+    (next: Screen) => {
+      setScreen(next)
+      if (next === 'news' && latestNews) {
+        writeSeen(latestNews)
+        setSeenNews(latestNews)
+      }
+    },
+    [latestNews]
+  )
+
+  const actions = useMemo<AppActions>(
+    () => ({ screen, navigate, loginMicrosoft, confirm }),
+    [screen, navigate, loginMicrosoft, confirm]
+  )
+
+  const close = (value: boolean): void => {
+    pending?.resolve(value)
+    setPending(null)
+  }
+
+  const loggedIn = state.settings.accounts.length > 0
+  return (
+    <AppContext.Provider value={actions}>
+      <div className={style.window}>
+        <Titlebar version={state.version} />
+        {loggedIn ? (
+          <div className={style.body}>
+            <Sidebar
+              screen={screen}
+              onNavigate={navigate}
+              badges={{
+                pack: state.pack.check.status === 'update',
+                news: latestNews !== null && latestNews !== seenNews,
+                settings: state.update.stage === 'ready'
               }}
-              onSave={(preferences) =>
-                updateSettings(() => window.launcher.savePreferences(preferences))
-              }
             />
-          ) : (
-            <Accounts
-              settings={snapshot.settings}
-              warning={snapshot.settingsWarning}
-              updateSettings={updateSettings}
-              onComplete={() => setModal(null)}
-            />
-          )}
-        </Modal>
-      )}
+            <main className={style.content}>
+              {state.settingsWarning && <Banner message={state.settingsWarning} />}
+              {screen === 'home' && <Home />}
+              {screen === 'pack' && <Pack />}
+              {screen === 'news' && <News />}
+              {screen === 'settings' && <Settings />}
+            </main>
+          </div>
+        ) : (
+          <Login signingIn={signingIn} />
+        )}
+        {signingIn && loggedIn && <MicrosoftWait overlay />}
+      </div>
+      {pending && <ConfirmDialog {...pending} onClose={close} />}
+    </AppContext.Provider>
+  )
+}
+
+function Banner({ message }: { message: string }): React.JSX.Element | null {
+  // Dismissing hides this message only; a different warning shows again.
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  if (dismissed === message) return null
+  return (
+    <div className={style.banner} role="alert">
+      <TriangleAlert size={16} />
+      <span>{message}</span>
+      <button type="button" onClick={() => setDismissed(message)}>
+        OK
+      </button>
     </div>
   )
 }
-export default App
+
+function readSeen(): string | null {
+  try {
+    return localStorage.getItem(SEEN_NEWS)
+  } catch {
+    return null
+  }
+}
+
+function writeSeen(id: string): void {
+  try {
+    localStorage.setItem(SEEN_NEWS, id)
+  } catch {
+    // Storage is a convenience for the badge only.
+  }
+}

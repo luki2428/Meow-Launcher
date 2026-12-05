@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import log from 'electron-log/main'
 import { UpdateService, type Updater } from '../src/main/services/UpdateService'
+import type { UpdateChannel } from '../src/shared/types'
 
 log.transports.file.level = false
 log.transports.console.level = false
 
-function fixture(): {
+function fixture(channel: { value: UpdateChannel } = { value: 'stable' }): {
   service: UpdateService
   updater: Updater
   events: EventEmitter
@@ -36,7 +37,11 @@ function fixture(): {
       installs++
     }
   }
-  const service = new UpdateService(updater, () => active)
+  const service = new UpdateService(
+    updater,
+    () => active,
+    () => channel.value
+  )
   return {
     service,
     updater,
@@ -108,4 +113,46 @@ test('download failure or checksum mismatch never installs', async () => {
   f.service.installIfIdle()
   assert.equal(f.service.getState().stage, 'error')
   assert.equal(f.installs(), 0)
+})
+
+test('beta channel accepts prereleases from the first check and never allows downgrades', async () => {
+  const f = fixture({ value: 'beta' })
+  await f.service.start(true)
+  assert.equal(f.updater.allowPrerelease, true)
+  assert.equal(f.updater.allowDowngrade, false)
+  assert.equal(f.checks(), 1)
+})
+
+test('switching channels re-checks both ways, keeps downgrades off and waits for a running update', async () => {
+  const channel: { value: UpdateChannel } = { value: 'stable' }
+  const f = fixture(channel)
+  await f.service.start(true)
+  assert.equal(f.service.getState().stage, 'current')
+
+  channel.value = 'beta'
+  await f.service.applyChannel()
+  assert.equal(f.updater.allowPrerelease, true)
+  assert.equal(f.updater.allowDowngrade, false)
+  assert.equal(f.checks(), 2)
+
+  channel.value = 'stable'
+  await f.service.applyChannel()
+  assert.equal(f.updater.allowPrerelease, false)
+  assert.equal(f.updater.allowDowngrade, false)
+  assert.equal(f.checks(), 3)
+
+  f.events.emit('update-available')
+  assert.equal(f.service.canSwitchChannel(), false)
+  await f.service.applyChannel()
+  assert.equal(f.checks(), 3)
+  f.events.emit('update-downloaded')
+  assert.equal(f.service.canSwitchChannel(), false)
+})
+
+test('development builds save the channel but never check', async () => {
+  const f = fixture({ value: 'beta' })
+  await f.service.start(false)
+  assert.equal(f.service.canSwitchChannel(), true)
+  await f.service.applyChannel()
+  assert.equal(f.checks(), 0)
 })

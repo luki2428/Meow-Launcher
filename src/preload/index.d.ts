@@ -1,4 +1,4 @@
-import type { LauncherAPI } from '../shared/types'
+import type { LauncherAPI } from '../shared/api'
 
 declare global {
   interface Window {

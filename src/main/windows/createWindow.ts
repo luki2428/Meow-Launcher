@@ -1,19 +1,24 @@
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, Menu, Tray, nativeImage } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { is } from '@electron-toolkit/utils'
 import icon from '../../../resources/icon.png?asset'
-import { registerHandlers } from '../ipc/registerHandlers'
+import type { GameSnapshot } from '../../shared/game'
+import { registerIpc } from '../ipc/registerIpc'
 import type { LauncherService } from '../services/LauncherService'
 
 export function createWindow(launcher: LauncherService): BrowserWindow {
   const window = new BrowserWindow({
-    width: 1100,
-    height: 760,
-    minWidth: 800,
-    minHeight: 600,
+    width: 1120,
+    height: 700,
+    minWidth: 1024,
+    minHeight: 640,
     title: 'Meow Launcher',
-    backgroundColor: '#1b1a20',
+    backgroundColor: '#0e0c13',
+    // The renderer draws its own title bar (drag region, minimise, close).
+    frame: false,
+    maximizable: false,
+    fullscreenable: false,
     show: false,
     autoHideMenuBar: true,
     icon,
@@ -21,7 +26,8 @@ export function createWindow(launcher: LauncherService): BrowserWindow {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      spellcheck: false
     }
   })
   const rendererUrl =
@@ -29,7 +35,7 @@ export function createWindow(launcher: LauncherService): BrowserWindow {
       ? new URL(process.env['ELECTRON_RENDERER_URL']).href
       : pathToFileURL(join(__dirname, '../renderer/index.html')).href
 
-  registerHandlers(window, rendererUrl, launcher)
+  registerIpc(window, rendererUrl, launcher)
   window.on('ready-to-show', () => window.show())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   window.webContents.on('will-navigate', (event) => event.preventDefault())
@@ -38,6 +44,45 @@ export function createWindow(launcher: LauncherService): BrowserWindow {
     callback(false)
   )
   window.webContents.session.setPermissionCheckHandler(() => false)
+
+  // "After launching": get out of the way while Minecraft runs, come back when it ends.
+  // A hidden window always has a tray icon, so it can be brought back without the game ending.
+  let movedAside = false
+  let tray: Tray | undefined
+  const restore = (): void => {
+    tray?.destroy()
+    tray = undefined
+    if (window.isDestroyed()) return
+    if (!window.isVisible()) window.show()
+    if (window.isMinimized()) window.restore()
+    window.focus()
+  }
+  const hideToTray = (): void => {
+    tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }))
+    tray.setToolTip('Meow Launcher — Minecraft działa')
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Pokaż Meow Launcher', click: restore }]))
+    tray.on('click', restore)
+    window.hide()
+  }
+  const onGame = (game: GameSnapshot): void => {
+    if (window.isDestroyed()) return
+    if (game.state === 'running' && !movedAside) {
+      const mode = launcher.settings.getSettings().afterLaunch
+      if (mode === 'keep') return
+      movedAside = true
+      if (mode === 'hide') hideToTray()
+      else window.minimize()
+    } else if (movedAside && game.state !== 'running') {
+      movedAside = false
+      restore()
+    }
+  }
+  launcher.events.on('game', onGame)
+  window.once('closed', () => {
+    launcher.events.off('game', onGame)
+    tray?.destroy()
+  })
+
   void window.loadURL(rendererUrl)
   return window
 }

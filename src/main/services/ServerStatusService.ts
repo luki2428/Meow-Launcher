@@ -37,7 +37,12 @@ function readVarInt(data: Buffer, offset = 0): { value: number; end: number } | 
 const responseSchema = z.object({
   players: z.object({
     online: z.number().int().nonnegative(),
-    max: z.number().int().nonnegative()
+    max: z.number().int().nonnegative(),
+    // Servers may hide the list, send fake entries or MOTD lines; keep only plausible nicks.
+    sample: z
+      .array(z.object({ name: z.string().max(64) }))
+      .max(100)
+      .optional()
   }),
   version: z.object({ name: z.string().max(200) }),
   description: z.unknown()
@@ -110,6 +115,10 @@ export function pingServer(host: string, port: number, timeout = 5000): Promise<
               status: 'online',
               players: data.players.online,
               maxPlayers: data.players.max,
+              sample: (data.players.sample ?? [])
+                .map((player) => player.name)
+                .filter((name) => /^[A-Za-z0-9_]{1,16}$/.test(name))
+                .slice(0, 12),
               version: data.version.name,
               message: motd(data.description).replace(/§./g, '')
             }

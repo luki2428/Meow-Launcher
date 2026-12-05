@@ -10,97 +10,167 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { totalmem } from 'node:os'
-import type { LauncherAccount, LauncherSettings, Result } from '../../shared/types'
+import type { LauncherAccount, LauncherSettings, Result, UpdateChannel } from '../../shared/types'
 import { accountSchema } from '../shared/validation'
 import { createOfflineAccount, isValidUsername } from './OfflineAccount'
-import { preferencesSchema } from './GamePreferences'
+import {
+  afterLaunchSchema,
+  updateChannelSchema,
+  optionalIdSchema,
+  optionalModsSchema,
+  preferencesSchema
+} from './GamePreferences'
+
+const DAMAGED_WARNING =
+  'Część ustawień była uszkodzona. Przywróciliśmy domyślne wartości tylko dla tych pól.'
+const UNREADABLE_WARNING =
+  'Nie udało się odczytać ustawień. Użyto wartości domyślnych. Zapis zastąpi plik ustawień.'
 
 export class SettingsService {
   readonly memory = {
     min: 1024,
     max: Math.max(1024, Math.floor((totalmem() / 1024 ** 2 - 2048) / 512) * 512),
-    step: 512
+    step: 512,
+    totalMb: Math.floor(totalmem() / 1024 ** 2)
   }
   private settings: LauncherSettings
   private readonly path: string
+  /** Until the user picks a channel it is not saved, so it follows the installed build. */
+  private channelChosen = false
   warning: string | null = null
 
-  constructor(private readonly directory: string) {
+  /**
+   * defaultChannel applies until the user picks one: installing a beta (even over a stable
+   * install) puts the launcher on beta, installing a stable build puts it on stable.
+   */
+  constructor(
+    private readonly directory: string,
+    private readonly defaultChannel: UpdateChannel = 'stable'
+  ) {
     this.path = join(directory, 'settings.json')
+    this.settings = this.defaults()
+    if (!existsSync(this.path)) return
+
+    let raw: Record<string, unknown>
+    try {
+      const data: unknown = JSON.parse(readFileSync(this.path, 'utf8'))
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Not an object')
+      raw = data as Record<string, unknown>
+    } catch {
+      this.warning = UNREADABLE_WARNING
+      return
+    }
+    // Each field is validated on its own: one damaged value must not wipe accounts or folders.
+    let damaged = false
+    const field = <T>(key: string, parse: (value: unknown) => T, fallback: T): T => {
+      if (!(key in raw)) return fallback
+      try {
+        return parse(raw[key])
+      } catch {
+        damaged = true
+        return fallback
+      }
+    }
+    const defaults = this.settings
+    const shape = preferencesSchema.shape
+    const accounts = this.readAccounts(raw.accounts, () => (damaged = true))
+    const selected = field(
+      'selectedAccount',
+      (value) => {
+        if (value === null) return null
+        if (typeof value !== 'string' || !accounts.some((account) => account.uuid === value))
+          throw new Error('Invalid selection')
+        return value
+      },
+      null as string | null
+    )
     this.settings = {
+      ram: field('ram', (value) => this.parseRam(value), defaults.ram),
+      installationDirectory: field(
+        'installationDirectory',
+        (value) => shape.installationDirectory.parse(value),
+        defaults.installationDirectory
+      ),
+      windowWidth: field('windowWidth', (value) => shape.windowWidth.parse(value), 1280),
+      windowHeight: field('windowHeight', (value) => shape.windowHeight.parse(value), 720),
+      fullscreen: field('fullscreen', (value) => shape.fullscreen.parse(value), false),
+      userModsEnabled: field('userModsEnabled', (value) => parseBoolean(value), true),
+      developerMode: field('developerMode', (value) => parseBoolean(value), false),
+      afterLaunch: field('afterLaunch', (value) => afterLaunchSchema.parse(value), 'minimize'),
+      updateChannel: field(
+        'updateChannel',
+        (value) => updateChannelSchema.parse(value),
+        defaults.updateChannel
+      ),
+      optionalMods: field('optionalMods', (value) => optionalModsSchema.parse(value), {}),
+      accounts,
+      selectedAccount: selected
+    }
+    this.channelChosen = updateChannelSchema.safeParse(raw.updateChannel).success
+    if (damaged) this.warning = DAMAGED_WARNING
+  }
+
+  private defaults(): LauncherSettings {
+    return {
       ram: Math.min(4096, this.memory.max),
       accounts: [],
       selectedAccount: null,
-      installationDirectory: directory,
+      installationDirectory: this.directory,
       windowWidth: 1280,
       windowHeight: 720,
       fullscreen: false,
       userModsEnabled: true,
-      developerMode: false
-    }
-    if (!existsSync(this.path)) return
-
-    try {
-      const data: unknown = JSON.parse(readFileSync(this.path, 'utf8'))
-      if (!data || typeof data !== 'object' || !('ram' in data) || !this.isValidRam(data.ram)) {
-        throw new Error('Invalid settings')
-      }
-      const accounts: LauncherSettings['accounts'] = []
-      if ('accounts' in data) {
-        if (!Array.isArray(data.accounts)) throw new Error('Invalid accounts')
-        for (const item of data.accounts) {
-          if (item?.type === 'microsoft') {
-            const parsed = accountSchema.parse(item)
-            if (parsed.id !== parsed.uuid || accounts.some((a) => a.id === parsed.id))
-              throw new Error('Invalid account')
-            accounts.push({ ...parsed, type: 'microsoft' })
-            continue
-          }
-          if (
-            !item ||
-            typeof item !== 'object' ||
-            item.type !== 'offline' ||
-            !isValidUsername(item.username)
-          )
-            throw new Error('Invalid account')
-          const account = createOfflineAccount(item.username)
-          if (
-            account.uuid !== item.uuid ||
-            accounts.some(
-              (saved) => saved.username.toLowerCase() === account.username.toLowerCase()
-            )
-          )
-            throw new Error('Invalid account')
-          accounts.push(account)
-        }
-      }
-      const selectedAccount = 'selectedAccount' in data ? data.selectedAccount : null
-      if (
-        selectedAccount !== null &&
-        (typeof selectedAccount !== 'string' ||
-          !accounts.some((account) => account.uuid === selectedAccount))
-      )
-        throw new Error('Invalid selection')
-      const preferences = preferencesSchema.parse({
-        ram: data.ram,
-        installationDirectory:
-          'installationDirectory' in data ? data.installationDirectory : directory,
-        windowWidth: 'windowWidth' in data ? data.windowWidth : 1280,
-        windowHeight: 'windowHeight' in data ? data.windowHeight : 720,
-        fullscreen: 'fullscreen' in data ? data.fullscreen : false,
-        userModsEnabled: 'userModsEnabled' in data ? data.userModsEnabled : true
-      })
-      const developerMode = 'developerMode' in data ? data.developerMode : false
-      if (typeof developerMode !== 'boolean') throw new Error('Invalid developer mode')
-      this.settings = { ...preferences, accounts, selectedAccount, developerMode }
-    } catch {
-      this.warning =
-        'Nie udało się odczytać ustawień. Użyto wartości domyślnych. Zapis zastąpi plik ustawień.'
+      developerMode: false,
+      afterLaunch: 'minimize',
+      updateChannel: this.defaultChannel,
+      optionalMods: {}
     }
   }
 
+  private readAccounts(value: unknown, damaged: () => void): LauncherAccount[] {
+    if (value === undefined) return []
+    if (!Array.isArray(value)) {
+      damaged()
+      return []
+    }
+    const accounts: LauncherAccount[] = []
+    for (const item of value.slice(0, 50)) {
+      try {
+        if (item?.type === 'microsoft') {
+          const parsed = accountSchema.parse(item)
+          if (parsed.id !== parsed.uuid || accounts.some((a) => a.id === parsed.id))
+            throw new Error('Invalid account')
+          accounts.push({ ...parsed, type: 'microsoft' })
+          continue
+        }
+        if (!item || typeof item !== 'object' || item.type !== 'offline')
+          throw new Error('Invalid account')
+        if (!isValidUsername(item.username)) throw new Error('Invalid account')
+        const account = createOfflineAccount(item.username)
+        if (
+          account.uuid !== item.uuid ||
+          accounts.some((saved) => saved.username.toLowerCase() === account.username.toLowerCase())
+        )
+          throw new Error('Invalid account')
+        accounts.push(account)
+      } catch {
+        damaged()
+      }
+    }
+    return accounts
+  }
+
   getSettings(): LauncherSettings {
-    return { ...this.settings, accounts: this.settings.accounts.map((account) => ({ ...account })) }
+    return {
+      ...this.settings,
+      optionalMods: { ...this.settings.optionalMods },
+      accounts: this.settings.accounts.map((account) => ({ ...account }))
+    }
+  }
+
+  private parseRam(ram: unknown): number {
+    if (!this.isValidRam(ram)) throw new Error('Invalid RAM')
+    return ram
   }
 
   private isValidRam(ram: unknown): ram is number {
@@ -125,6 +195,44 @@ export class SettingsService {
 
   setDeveloperMode(enabled: boolean): Result<LauncherSettings> {
     return this.save({ ...this.settings, developerMode: enabled })
+  }
+
+  /**
+   * Saves the current default channel unless the user already picked one, so a tester who
+   * installed a beta stays on beta after it updates to the next stable release. A damaged
+   * settings file is left alone until the user changes something.
+   */
+  rememberChannel(): void {
+    if (this.channelChosen || this.warning) return
+    this.channelChosen = true
+    if (!this.save({ ...this.settings }).ok) this.channelChosen = false
+  }
+
+  setUpdateChannel(channel: unknown): Result<LauncherSettings> {
+    const parsed = updateChannelSchema.safeParse(channel)
+    if (!parsed.success)
+      return {
+        ok: false,
+        error: { code: 'INVALID_INPUT', message: 'Nieznany kanał aktualizacji.' }
+      }
+    this.channelChosen = true
+    return this.save({ ...this.settings, updateChannel: parsed.data })
+  }
+
+  setOptionalMod(id: unknown, enabled: unknown): Result<LauncherSettings> {
+    const parsedId = optionalIdSchema.safeParse(id)
+    if (!parsedId.success || typeof enabled !== 'boolean')
+      return {
+        ok: false,
+        error: { code: 'INVALID_INPUT', message: 'Nieprawidłowy mod opcjonalny.' }
+      }
+    const optionalMods = { ...this.settings.optionalMods, [parsedId.data]: enabled }
+    if (!optionalModsSchema.safeParse(optionalMods).success)
+      return {
+        ok: false,
+        error: { code: 'INVALID_INPUT', message: 'Zbyt wiele modów opcjonalnych.' }
+      }
+    return this.save({ ...this.settings, optionalMods })
   }
 
   savePreferences(input: unknown): Result<LauncherSettings> {
@@ -152,7 +260,12 @@ export class SettingsService {
         }
       }
     }
-    return this.save({ ...this.settings, ...parsed.data })
+    const { afterLaunch, ...preferences } = parsed.data
+    return this.save({
+      ...this.settings,
+      ...preferences,
+      afterLaunch: afterLaunch ?? this.settings.afterLaunch
+    })
   }
 
   saveOfflineAccount(username: unknown, previousUuid: unknown): Result<LauncherSettings> {
@@ -209,10 +322,15 @@ export class SettingsService {
       !this.settings.accounts.some((account) => account.uuid === uuid)
     )
       return this.invalid('Nie znaleziono konta.')
+    const accounts = this.settings.accounts.filter((account) => account.uuid !== uuid)
     return this.save({
       ...this.settings,
-      accounts: this.settings.accounts.filter((account) => account.uuid !== uuid),
-      selectedAccount: this.settings.selectedAccount === uuid ? null : this.settings.selectedAccount
+      accounts,
+      // Keep someone selected so GRAJ keeps working after removing the active account.
+      selectedAccount:
+        this.settings.selectedAccount === uuid
+          ? (accounts[0]?.uuid ?? null)
+          : this.settings.selectedAccount
     })
   }
 
@@ -223,7 +341,9 @@ export class SettingsService {
   private save(settings: LauncherSettings): Result<LauncherSettings> {
     try {
       mkdirSync(this.directory, { recursive: true })
-      writeFileSync(this.path + '.tmp', JSON.stringify(settings, null, 2), 'utf8')
+      const { updateChannel, ...rest } = settings
+      const stored = this.channelChosen ? { ...rest, updateChannel } : rest
+      writeFileSync(this.path + '.tmp', JSON.stringify(stored, null, 2), 'utf8')
       renameSync(this.path + '.tmp', this.path)
       this.settings = settings
       this.warning = null
@@ -238,4 +358,9 @@ export class SettingsService {
       }
     }
   }
+}
+
+function parseBoolean(value: unknown): boolean {
+  if (typeof value !== 'boolean') throw new Error('Expected boolean')
+  return value
 }

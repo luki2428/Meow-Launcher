@@ -1,0 +1,18 @@
+// Only the weights the design uses, latin + latin-ext (Polish letters). Bundled locally:
+// the CSP allows fonts from 'self' only, so nothing is fetched from a CDN.
+import '@fontsource/pixelify-sans/latin-500.css'
+import '@fontsource/pixelify-sans/latin-ext-500.css'
+import '@fontsource/pixelify-sans/latin-600.css'
+import '@fontsource/pixelify-sans/latin-ext-600.css'
+import '@fontsource/plus-jakarta-sans/latin-400.css'
+import '@fontsource/plus-jakarta-sans/latin-ext-400.css'
+import '@fontsource/plus-jakarta-sans/latin-500.css'
+import '@fontsource/plus-jakarta-sans/latin-ext-500.css'
+import '@fontsource/plus-jakarta-sans/latin-600.css'
+import '@fontsource/plus-jakarta-sans/latin-ext-600.css'
+import '@fontsource/plus-jakarta-sans/latin-700.css'
+import '@fontsource/plus-jakarta-sans/latin-ext-700.css'
+import '@fontsource/plus-jakarta-sans/latin-800.css'
+import '@fontsource/plus-jakarta-sans/latin-ext-800.css'
+import '@fontsource/jetbrains-mono/latin-500.css'
+import '@fontsource/jetbrains-mono/latin-ext-500.css'

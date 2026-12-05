@@ -1,5 +1,6 @@
 {
   "extends": "./tsconfig.node.json",
   "include": ["tests/**/*.ts", "src/main/**/*", "src/shared/**/*"],
+  "exclude": ["tests/ui-mock-preload.ts"],
   "compilerOptions": { "composite": false }
 }

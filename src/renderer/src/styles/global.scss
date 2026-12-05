@@ -1,72 +1,205 @@
-@use 'styles/vars' as *;
-@use 'styles/colors' as *;
-@use 'styles/mixins' as *;
+// Design tokens from the Figma "Design system" page. Components use these variables only.
+:root {
+  --bg-app: #0e0c13;
+  --bg-surface: #16131d;
+  --bg-elevated: #1f1b28;
+  --bg-hover: #29243a;
+  --bg-glass: rgb(22 19 29 / 82%);
+  --bg-scrim: rgb(14 12 19 / 72%);
 
-html {
-  font-size: 62.5%;
+  --border-subtle: #2a2535;
+  --border-strong: #3d3550;
+
+  --text-primary: #f5f1fa;
+  --text-secondary: #aba3b9;
+  --text-muted: #746b82;
+  --text-on-accent: #2a1505;
+
+  --accent: #ff9d4d;
+  --accent-hover: #ffb574;
+  --accent-pressed: #f0822c;
+  --accent-soft: rgb(255 157 77 / 14%);
+  --accent-muted: rgb(255 157 77 / 30%);
+  --lilac: #b89dff;
+  --lilac-soft: rgb(184 157 255 / 14%);
+
+  --success: #5fd68e;
+  --success-soft: rgb(95 214 142 / 14%);
+  --warning: #ffc85c;
+  --warning-soft: rgb(255 200 92 / 14%);
+  --danger: #ff6b78;
+  --danger-soft: rgb(255 107 120 / 14%);
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-full: 999px;
+
+  --font-display: 'Pixelify Sans', 'Plus Jakarta Sans', sans-serif;
+  --font-body: 'Plus Jakarta Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', Consolas, monospace;
+
+  --shadow-pop: 0 16px 40px rgb(0 0 0 / 45%);
+  --glow-accent: 0 8px 28px rgb(255 157 77 / 28%);
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
 }
 
 body {
-  font-family: $main-font;
-  color: $color-foreground;
-  background-color: $color-background-3;
-  min-width: $size-app-min-width;
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 20px;
   -webkit-font-smoothing: antialiased;
-  @include body2;
+  user-select: none;
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
+  color: inherit;
 }
 
 button {
-  @include button;
-  background-color: transparent;
-  padding: 0;
   cursor: pointer;
+  background: none;
+  border: none;
+}
 
-  &:disabled {
-    @include disabled-styling;
-    opacity: 0.5;
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+img,
+svg {
+  display: block;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid transparent;
+  border-radius: var(--radius-full);
+  background-clip: padding-box;
+}
+
+// Pixelify Sans has fi/fl ligatures that break the pixel grid.
+.display {
+  font-family: var(--font-display);
+  font-variant-ligatures: none;
+  font-feature-settings: 'liga' 0;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.caps {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
   }
 }
 
-button,
-a,
-input {
-  &:focus-visible {
-    outline: $outline-focus;
-    outline-offset: 0.5rem;
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
-h1 {
-  @include title1;
-}
-h2 {
-  @include title2;
-}
-h3 {
-  @include title3;
-}
-h4 {
-  @include title4;
-}
-h5 {
-  @include title5;
-}
-h6 {
-  @include title6;
+// Toasts live outside the screens so they survive navigation.
+.toasts {
+  position: fixed;
+  top: 48px;
+  right: 16px;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: none;
 }
 
-p {
-  color: $color-foreground-dim;
-  line-height: 160%;
+.toast {
+  max-width: 380px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-strong);
+  border-left-width: 3px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-pop);
+  font-size: 13px;
+  line-height: 18px;
+  pointer-events: auto;
+  user-select: text;
+  animation: toast-in 0.18s ease-out;
 }
 
-a {
-  color: inherit;
+.toast-danger {
+  border-left-color: var(--danger);
+}
+
+.toast-success {
+  border-left-color: var(--success);
+}
+
+.toast-neutral {
+  border-left-color: var(--lilac);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }

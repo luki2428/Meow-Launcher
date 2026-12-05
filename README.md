@@ -9,6 +9,8 @@
 Desktopowy launcher Minecraft Java Edition zbudowany pod jeden modpack i jeden serwer.<br />
 Zamiast uniwersalnej platformy pokroju Prism Launchera: jeden przycisk **GRAJ**, który po prostu działa.
 
+**[Pobierz dla Windows](https://luki2428.github.io/Meow-Launcher/)** · [Wydania](https://github.com/luki2428/Meow-Launcher/releases)
+
 [![Electron](https://img.shields.io/badge/Electron-39-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -32,6 +34,7 @@ Zamiast uniwersalnej platformy pokroju Prism Launchera: jeden przycisk **GRAJ**,
 - [Bezpieczeństwo](#-bezpieczeństwo)
 - [Tryb deweloperski](#-tryb-deweloperski)
 - [Testy](#-testy)
+- [Wydania i aktualizacje](#-wydania-i-aktualizacje)
 - [Roadmapa](#-roadmapa)
 
 ## ✨ Funkcje
@@ -41,22 +44,29 @@ Zamiast uniwersalnej platformy pokroju Prism Launchera: jeden przycisk **GRAJ**,
 - 🧩 **Loadery** — Vanilla, Fabric, Forge i NeoForge (instalacja przez [XMCL](https://github.com/Voxelum/minecraft-launcher-core-node)).
 - 🔐 **Konto Microsoft** — logowanie przez przeglądarkę systemową (MSAL + PKCE), odświeżanie sesji i wylogowanie.
 - 👤 **Profil offline** — gra po samym nicku z poprawnym offline UUID.
-- ✅ **Weryfikacja plików** — pobieranie do `.tmp`, sumy kontrolne, timeout i retry.
-- ⚙️ **Ustawienia** — RAM dopasowany do pamięci komputera, rozmiar okna / pełny ekran, folder instalacji.
-- 📊 **Postęp na żywo** — stan instalacji i procesu gry przesyłany z Main do UI.
-- 📦 **Aktualizacja paczki przed grą** — manifest HTTPS, pobieranie brakujących / zmienionych plików, SHA-256, ochrona lokalnych konfiguracji, postęp i anulowanie pobierania.
+- ✅ **Weryfikacja plików** — pobieranie do `.tmp`, SHA-256 / SHA-512, timeout i retry.
+- ⚙️ **Ustawienia paczki** — RAM z presetami, rozdzielczość / pełny ekran, mody opcjonalne z manifestu, folder instalacji.
+- 📊 **Jeden dok, jeden przycisk** — konto, stan paczki i GRAJ zawsze w tym samym miejscu; postęp pobierania w doku i w przycisku.
+- 📦 **Sprawdzenie paczki przed grą** — wersja z manifestu na GitHubie jeszcze przed kliknięciem GRAJ; pobierane są tylko zmienione pliki.
+- 📴 **Gra bez internetu** — gdy GitHub nie odpowiada, można uruchomić zainstalowaną paczkę (konto offline).
+- 👥 **Kilka kont** — przełącznik kont Microsoft i offline w doku.
 - 🧩 **Własne mody** — osobny folder `user-mods`, automatyczna synchronizacja dodatków i możliwość ich wyłączenia do diagnozowania problemów.
 - 📝 **Logi** — logi launchera i filtrowany strumień gry, bez tokenów i danych logowania.
+- 🔄 **Aktualizacje launchera** — w tle z GitHub Releases; kanał **Stabilny** lub **Beta** do wyboru w ustawieniach.
 
 <details>
-<summary><b>Zobacz ustawienia</b></summary>
+<summary><b>Zobacz paczkę i ustawienia</b></summary>
 <br />
-<img src="docs/screenshots/settings.png" alt="Okno ustawień" width="820" />
+<img src="docs/screenshots/pack.png" alt="Ustawienia paczki" width="820" />
+<img src="docs/screenshots/settings.png" alt="Ustawienia launchera" width="820" />
 </details>
 
 ## 🚀 Szybki start
 
-**Wymagania:** Node.js **22.12+**, npm, Windows x64.
+**Wymagania:** Node.js **22.12+** (zalecany **24 LTS**, jak w CI), npm, Windows x64.
+
+> [!WARNING]
+> Na Node 26 (sprawdzone na 26.13) świeże `npm ci` nie rozpakowuje do końca Electrona (`extract-zip` kończy się po cichu), a potem pojawia się błąd „Electron failed to install correctly”. Użyj Node 24 LTS.
 
 ```sh
 git clone https://github.com/luki2428/Meow-Launcher.git
@@ -69,17 +79,19 @@ Dodaj profil offline (lub [skonfiguruj Microsoft](#-logowanie-microsoft)), wybie
 
 ### Skrypty
 
-| Komenda                | Opis                                        |
-| ---------------------- | ------------------------------------------- |
-| `npm run dev`          | Tryb deweloperski z HMR                     |
-| `npm run build`        | Typecheck + build produkcyjny do `out/`     |
-| `npm run build:win`    | Instalator NSIS dla Windows                 |
-| `npm run build:unpack` | Build bez instalatora (`dist/win-unpacked`) |
-| `npm start`            | Podgląd zbudowanej aplikacji                |
-| `npm run typecheck`    | TypeScript dla Main/Preload i Renderera     |
-| `npm run lint`         | ESLint                                      |
-| `npm run format`       | Prettier                                    |
-| `npm test`             | Testy jednostkowe (`node:test`)             |
+| Komenda                 | Opis                                               |
+| ----------------------- | -------------------------------------------------- |
+| `npm run dev`           | Tryb deweloperski z HMR                            |
+| `npm run build`         | Typecheck + build produkcyjny do `out/`            |
+| `npm run build:win`     | Instalator NSIS dla Windows                        |
+| `npm run build:unpack`  | Build bez instalatora (`dist/win-unpacked`)        |
+| `npm start`             | Podgląd zbudowanej aplikacji                       |
+| `npm run typecheck`     | TypeScript dla Main/Preload i Renderera            |
+| `npm run lint`          | ESLint                                             |
+| `npm run format`        | Prettier                                           |
+| `npm test`              | Testy jednostkowe (`node:test`)                    |
+| `npm run test:ui`       | Zrzuty wszystkich ekranów w Electron (`.smoke/ui`) |
+| `npm run test:electron` | Smoke: safeStorage, preload / IPC, zbudowany Main  |
 
 ## 🔐 Logowanie Microsoft
 
@@ -94,6 +106,7 @@ MICROSOFT_CLIENT_ID=
 - Client ID musi mieć dostęp do usług Xbox / Minecraft — dowolna rejestracja go nie gwarantuje.
 - Scopes: `XboxLive.signin`, `offline_access`.
 - Client ID trafia wyłącznie do procesu Main. Zmienna środowiskowa przy starcie ma pierwszeństwo nad `.env`. Po zmianie uruchom ponownie `dev` / `build`.
+- Wydania z GitHub Actions biorą go ze zmiennej repozytorium `MICROSOFT_CLIENT_ID` ([konfiguracja](docs/launcher-updates.md#jednorazowa-konfiguracja)).
 
 ```text
 MSAL OAuth ──► Xbox Live ──► XSTS ──► Minecraft Services ──► profil Java
@@ -134,13 +147,13 @@ app.getPath('userData')/
     └── developer/             # osobna instancja trybu deweloperskiego
 ```
 
-Folder instalacji można zmienić w **Ustawienia → Pliki gry**. Launcher nie nadpisuje światów, screenshotów, `options.txt` ani ustawień modów.
+Folder instalacji można zmienić w **Ustawienia → Ogólne**. Launcher nie nadpisuje światów, screenshotów, `options.txt` ani ustawień modów.
 
 ### Własne mody klienta
 
-W **Ustawienia → Pliki gry → Otwórz zapisany folder własnych modów** dodaj pliki `.jar` bezpośrednio do `instances/main/user-mods` (lub `instances/developer/user-mods` w trybie deweloperskim). Przy kolejnym uruchomieniu launcher kopiuje dodatki do `game/mods`. Zmienione dodatki są aktualizowane, a usunięte z `user-mods` tracą swoją kopię w grze. Oryginały pozostają poza katalogiem zarządzanym przez paczkę.
+W **Paczka → Własne mody → otwórz** dodaj pliki `.jar` bezpośrednio do `instances/main/user-mods` (lub `instances/developer/user-mods` w trybie deweloperskim). Przy kolejnym uruchomieniu launcher kopiuje dodatki do `game/mods`. Zmienione dodatki są aktualizowane, a usunięte z `user-mods` tracą swoją kopię w grze. Oryginały pozostają poza katalogiem zarządzanym przez paczkę.
 
-Wyłącz **Własne mody**, zapisz ustawienia i kliknij **GRAJ**, aby uruchomić grę bez tych dodatków. Wyłączenie nie usuwa oryginałów ani modów paczki. Ręcznie dodane pliki w `game/mods` pozostają poza tym mechanizmem.
+Wyłącz **Własne mody** i kliknij **GRAJ**, aby uruchomić grę bez tych dodatków. Wyłączenie nie usuwa oryginałów ani modów paczki. Ręcznie dodane pliki w `game/mods` pozostają poza tym mechanizmem.
 
 Rejestr `user-mods-state.json` zapisuje nazwy i SHA-256 kopii. Launcher usuwa tylko niezmienione kopie z tego rejestru; pliki przejęte przez manifest paczki są chronione. Ręcznie zmieniona kopia zatrzymuje synchronizację z komunikatem, zamiast zostać usunięta. Nie edytuj rejestru ręcznie.
 
@@ -164,7 +177,9 @@ Kolizje nazw plików oraz powtórzone identyfikatory z `fabric.mod.json` i zwyk�
 
 ### Aktualizacje modpacka
 
-W `instances/main/instance.json` w wybranym folderze instalacji dodaj `modpack` według [przykładu konfiguracji](examples/online-instance.json):
+Paczkę wskazuje zdalny `launcher-config/config.json` (pole `modpack.manifestUrl`, [instrukcja](docs/community.md#paczka)). Manifest i pliki mogą leżeć tylko na hostach wpisanych na stałe w launcher (GitHub, Modrinth CDN) — zdalna konfiguracja nie może tej listy rozszerzyć.
+
+Paczkę z innego hosta skonfigurujesz lokalnie: w `instances/main/instance.json` w wybranym folderze instalacji dodaj `modpack` według [przykładu konfiguracji](examples/online-instance.json). Lokalny wpis ma pierwszeństwo przed zdalnym:
 
 ```json
 "modpack": {
@@ -186,13 +201,15 @@ Opublikuj [manifest](examples/online.manifest.json) przez HTTPS. W `files` dodaj
 }
 ```
 
-`size` jest opcjonalny; SHA-256 obowiązkowy. Sumę można wyliczyć w PowerShell przez `Get-FileHash -Algorithm SHA256 .\example.jar`. Publikuj nowe pliki pod niezmiennymi adresami, a manifest aktualizuj na końcu. Pobieranie musi respektować licencje i źródła modów.
+Wymagany jest co najmniej jeden skrót: `sha256` albo `sha512` (Modrinth podaje SHA-512). Zamiast `url` można podać `curseforge` ([instrukcja](docs/curseforge.md)). `size` jest opcjonalny, ale bez niego UI nie pokaże rozmiaru pobierania.
 
-Każde kliknięcie **GRAJ** pobiera świeży manifest, porównuje wersję i sprawdza lokalne SHA-256, również gdy numer wersji się nie zmienił. Brakujące lub uszkodzone pliki są pobierane ponownie. Wersje Minecrafta i loadera pochodzą z manifestu; opcjonalne `java` nadpisuje wymaganie Javy z konfiguracji instancji.
+Mody opcjonalne: opisz grupy w `optional` (`id`, `name`, `description`, `default`) i oznacz pliki polem `"optional": "id-grupy"`. Gracz włącza je w zakładce **Paczka**; zmiana pobiera się przy następnym **GRAJ**. Pełny przykład: [`examples/online.manifest.json`](examples/online.manifest.json). Sumę można wyliczyć w PowerShell przez `Get-FileHash -Algorithm SHA256 .\example.jar`. Publikuj nowe pliki pod niezmiennymi adresami, a manifest aktualizuj na końcu. Pobieranie musi respektować licencje i źródła modów.
+
+Launcher sprawdza wersję paczki po starcie i po każdej grze (przycisk w doku pokazuje AKTUALIZUJ albo GRAJ). Każde kliknięcie **GRAJ** pobiera świeży manifest, porównuje wersję i sprawdza lokalne SHA-256, również gdy numer wersji się nie zmienił. Brakujące lub uszkodzone pliki są pobierane ponownie. Wersje Minecrafta i loadera pochodzą z manifestu; opcjonalne `java` nadpisuje wymaganie Javy z konfiguracji instancji.
 
 Obsługiwane katalogi paczki: `mods/`, `config/`, `defaultconfigs/`, `kubejs/`. Launcher usuwa wyłącznie pliki zapisane wcześniej jako zarządzane. Lokalne zmiany w katalogach konfiguracyjnych i istniejące konfiguracje użytkownika są zachowywane; niezmienione domyślne pliki mogą być aktualizowane. `saves/`, `screenshots/`, `resourcepacks/`, `shaderpacks/`, `options.txt` i `servers.dat` nie są zarządzane manifestem. Własne mody o innych ścieżkach pozostają nietknięte.
 
-Pobieranie używa timeoutu, trzech prób i plików tymczasowych. Wszystkie pobrania kończą się weryfikacją przed rozpoczęciem podmiany plików gry. **Anuluj** działa podczas sprawdzania i pobierania; końcowa podmiana jest nieprzerywalna z UI. Błąd lub brak połączenia blokuje start gry. Po awarii podczas podmiany ponowne **GRAJ** naprawia stan (może wymagać ponownego pobrania); nie jest to automatyczny rollback całej paczki.
+Pobieranie używa timeoutu, trzech prób i plików tymczasowych. Wszystkie pobrania kończą się weryfikacją przed rozpoczęciem podmiany plików gry. **Anuluj** działa podczas sprawdzania i pobierania; końcowa podmiana jest nieprzerywalna z UI. Gdy manifestu nie da się pobrać, a paczka jest już zainstalowana, dok proponuje grę na zainstalowanej wersji (serwer może ją odrzucić, jeśli ma nowszą). Po awarii podczas podmiany ponowne **GRAJ** naprawia stan (może wymagać ponownego pobrania); nie jest to automatyczny rollback całej paczki.
 
 Stan i wersja są zapisywane atomowo w `instances/main/modpack-state.json`, a pobrania w sąsiednim `modpack-staging/`. Nie usuwaj pliku stanu — służy do identyfikacji zarządzanych plików i odzyskiwania po przerwanym zapisie. Wersja pojawia się na ekranie głównym po udanej synchronizacji. Zmienione lokalnie konfiguracje mogą wymagać ręcznego dostosowania do nowych wersji modów.
 
@@ -206,41 +223,42 @@ src/
 │   ├── auth/              # konta, Microsoft, szyfrowany cache sesji
 │   ├── java/              # wykrywanie i instalacja runtime Temurin
 │   ├── minecraft/         # instancja, instalacja, adapter XMCL, proces gry
-│   ├── services/          # ustawienia, profil offline, tryb deweloperski
-│   ├── ipc/               # handlery IPC z walidacją nadawcy
+│   ├── modpack/           # manifest, synchronizacja, własne mody
+│   ├── services/          # LauncherService (kontroler), ustawienia, treści, aktualizacje
+│   ├── ipc/               # registerIpc: walidacja nadawcy + zod na każdym kanale
 │   └── shared/            # LauncherError, walidacja, sieć
 ├── preload/               # contextBridge → window.launcher
-├── renderer/src/          # React: pages, components, hooks, styles
+├── renderer/src/          # React: screens, components, lib (dok, formatowanie), mock (podgląd)
 └── shared/                # typy i kontrakty IPC wspólne dla procesów
+
+site/                      # strona pobierania (GitHub Pages)
+scripts/release-plan.ts    # reguły wersji wydań dla CI
+.github/workflows/         # testy, wydania, strona
 ```
 
 Biblioteka launcher-core (`@xmcl/*`) jest schowana za adapterem [`MinecraftLauncherAdapter`](src/main/minecraft/MinecraftLauncherAdapter.ts), więc można ją wymienić bez przepisywania reszty aplikacji.
 
 ### API preload
 
-Renderer widzi tylko typowane `window.launcher`. Metody zwracają `Result<T>`: `{ ok: true, data }` lub `{ ok: false, error: { code, message } }`.
+Renderer widzi tylko typowane `window.launcher` ([`src/shared/api.ts`](src/shared/api.ts)). Main wysyła jeden obiekt `LauncherState` (konto, paczka, gra, serwer, treści, aktualizacje), a UI tylko go wyświetla. Akcje zwracają `Result<T>`: `{ ok: true, data }` lub `{ ok: false, error: { code, message } }`.
 
 ```ts
-await window.launcher.auth.loginMicrosoft()
-await window.launcher.auth.loginOffline('Steve')
-await window.launcher.minecraft.launch({
-  accountId,
-  instanceId: 'main',
-  minMemoryMb: 2048,
-  maxMemoryMb: 4096
+const off = window.launcher.onState((state) => {
+  // state.game.state, state.pack.check, state.server…
 })
-
-const unsubscribe = window.launcher.minecraft.onProgress((snapshot) => {
-  // snapshot.state, progress, pid, exitCode, error
-})
+await window.launcher.accounts.addOffline('Steve')
+await window.launcher.game.play()
+await window.launcher.settings.update({ ram: 6144 })
 ```
 
-Publiczne API nie przyjmuje tokenów, ścieżek ani argumentów JVM.
+Publiczne API nie przyjmuje tokenów, ścieżek, URL-i ani argumentów JVM. Folder instalacji wybiera się wyłącznie systemowym oknem dialogowym.
 
 ## 🛡️ Bezpieczeństwo
 
 - `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
-- IPC weryfikuje okno, główną ramkę i URL nadawcy.
+- IPC weryfikuje okno, główną ramkę i URL nadawcy; argumenty każdego kanału przechodzą przez zod (`strict`).
+- CSP: skrypty i fonty tylko z paczki aplikacji (fonty są lokalne, bez CDN); treści z GitHuba są zwykłym tekstem, nigdy HTML.
+- Brak nawigacji, nowych okien, `webview` i uprawnień przeglądarki.
 - Cache MSAL szyfrowany systemowym `safeStorage`; tokeny Xbox / Minecraft żyją tylko w pamięci Main. Bez dostępnego szyfrowania logowanie Microsoft jest blokowane.
 - Brak fallbacku do Javy z `PATH` / `JAVA_HOME` — używany jest wyłącznie zweryfikowany runtime instancji.
 - Logi nie zawierają obiektów auth ani argumentów startowych; filtr usuwa tokeny ze strumienia gry.
@@ -249,7 +267,7 @@ Znalazłeś problem z bezpieczeństwem? Zgłoś go prywatnie przez [GitHub Secur
 
 ## 🧪 Tryb deweloperski
 
-**Ustawienia → Deweloper → Wygeneruj i użyj lokalnej paczki** tworzy lokalny manifest (NeoForge `21.1.172` lub Vanilla, Minecraft 1.21.1, bez modów) i przełącza launcher na osobną instancję `instances/developer/`. Główna instancja zostaje nietknięta.
+**Ustawienia → Dla twórcy paczki → Generuj i włącz** tworzy lokalny manifest (NeoForge `21.1.172` lub Vanilla, Minecraft 1.21.1, bez modów) i przełącza launcher na osobną instancję `instances/developer/`. Główna instancja zostaje nietknięta.
 
 Przykładowy manifest: [`examples/local-neoforge.manifest.json`](examples/local-neoforge.manifest.json). Pierwsze uruchomienie nadal pobiera Minecrafta, loader i Javę z zaufanych źródeł.
 
@@ -257,9 +275,11 @@ Przykładowy manifest: [`examples/local-neoforge.manifest.json`](examples/local-
 
 ```sh
 npm run typecheck && npm run typecheck:tests && npm run lint && npm test
+npm run test:ui        # zrzuty ekranów wszystkich stanów UI do .smoke/ui
+npm run test:electron  # safeStorage, sandbox, odrzucanie złych payloadów IPC
 ```
 
-Testy jednostkowe obejmują m.in. migrację kont, offline UUID, trwałość i odświeżanie sesji, wylogowanie, reuse / naprawę Javy, blokadę podwójnego startu, sumy kontrolne, walidację IPC i adapter XMCL.
+Testy jednostkowe obejmują m.in. logikę doku (każdy stan przycisku GRAJ), polskie formatowanie, migrację kont, offline UUID, trwałość i odświeżanie sesji, wylogowanie, reuse / naprawę Javy, blokadę podwójnego startu, sumy kontrolne, walidację IPC i adapter XMCL.
 
 <details>
 <summary><b>Testy integracyjne (pobierają duże pliki)</b></summary>
@@ -276,13 +296,23 @@ npx esbuild tests/smoke-launch.ts --bundle --platform=node --packages=external -
 node out/tests/smoke-launch.cjs             # uruchamia prawdziwą grę
 ```
 
-`tests/electron-smoke.ts`, `settings-smoke.ts` i `built-main-smoke.ts` sprawdzają `safeStorage`, preload / IPC i zbudowany Main w ukrytym oknie Electron.
+`tests/electron-smoke.ts` i `built-main-smoke.ts` (`npm run test:electron`) sprawdzają `safeStorage`, preload / IPC i zbudowany Main w ukrytym oknie Electron. `tests/ui-capture.ts` (`npm run test:ui`) renderuje zbudowany UI na danych z makiety i przerywa test przy błędach w konsoli (np. naruszeniu CSP).
 
 Potwierdzona instalacja: Minecraft 1.21.1, Fabric 0.19.5, NeoForge 21.1.251, Forge 52.1.0.
 
 </details>
 
 Konfiguracja newsów, changelogu i adresu serwera: [instrukcja](docs/community.md).
+
+## 📦 Wydania i aktualizacje
+
+GitHub Actions uruchamia wszystkie testy przy każdym pushu i pull requeście do `main` i `beta`.
+
+- **push do `main`** → wydanie stabilne `vX.Y.Z` (wersja z `package.json`, raz na wersję),
+- **push do `beta`** → wydanie testowe `vX.Y.Z-beta.N` (prerelease) dla osób z kanałem Beta.
+
+Launcher aktualizuje się sam; kanał wybiera się w **Ustawienia → Aktualizacje**. Strona pobierania z folderu [`site/`](site) działa na GitHub Pages, także pod własną domeną.
+Szczegóły, numeracja wersji i konfiguracja: [docs/launcher-updates.md](docs/launcher-updates.md).
 
 ## 🗺️ Roadmapa
 
@@ -292,13 +322,17 @@ Konfiguracja newsów, changelogu i adresu serwera: [instrukcja](docs/community.m
 - [x] Instalacja i uruchamianie Minecrafta, zarządzana Java
 - [x] Fabric / Forge / NeoForge
 - [x] Logowanie Microsoft
-- [ ] Konfiguracja online i status edycji
+- [x] Konfiguracja online i status edycji
 - [x] Status serwera (Server List Ping)
 - [x] Synchronizacja modpacka z manifestu (SHA-256, usuwanie starych plików, anulowanie pobierania paczki)
 - [x] Anulowanie instalacji
 - [x] Auto-update launchera przy starcie — [publikowanie wydań](docs/launcher-updates.md)
+- [x] CI: testy i automatyczne wydania (`main` → stabilne, `beta` → prerelease), kanał Beta w launcherze
+- [x] Strona pobierania na GitHub Pages
 - [ ] Podpisany instalator
 - [x] Changelog i newsy
+- [x] Mody opcjonalne, SHA-512, gra bez internetu na zainstalowanej paczce
+- [x] Nowy interfejs (projekt w Figmie)
 
 ---
 

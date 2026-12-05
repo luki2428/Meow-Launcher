@@ -1,3 +1,7 @@
+export type AfterLaunch = 'keep' | 'minimize' | 'hide'
+/** stable: only full releases. beta: also GitHub prereleases (vX.Y.Z-beta.N). */
+export type UpdateChannel = 'stable' | 'beta'
+
 export interface LauncherSettings {
   ram: number
   installationDirectory: string
@@ -6,6 +10,9 @@ export interface LauncherSettings {
   fullscreen: boolean
   userModsEnabled: boolean
   developerMode: boolean
+  afterLaunch: AfterLaunch
+  updateChannel: UpdateChannel
+  optionalMods: Record<string, boolean>
   accounts: LauncherAccount[]
   selectedAccount: string | null
 }
@@ -13,7 +20,7 @@ export interface LauncherSettings {
 export type GamePreferences = Pick<
   LauncherSettings,
   'ram' | 'installationDirectory' | 'windowWidth' | 'windowHeight' | 'fullscreen'
-> & { userModsEnabled?: boolean }
+> & { userModsEnabled?: boolean; afterLaunch?: AfterLaunch }
 
 export interface OfflineAccount {
   id: string
@@ -29,38 +36,5 @@ export interface MicrosoftAccount {
 }
 export type LauncherAccount = OfflineAccount | MicrosoftAccount
 
-export interface LauncherSnapshot {
-  version: string
-  settings: LauncherSettings
-  memory: { min: number; max: number; step: number }
-  settingsWarning: string | null
-  server: import('./community').ServerStatus
-  community?: import('./community').CommunityContent
-  edition: { status: 'coming-soon' | 'active'; name: string; playEnabled: boolean; message: string }
-  modpackVersion: string | null
-  account: LauncherAccount | null
-}
-
 export type Result<T> =
   { ok: true; data: T } | { ok: false; error: { code: string; message: string } }
-
-export interface LauncherAPI {
-  getUpdateState(): Promise<import('./update').UpdateState>
-  auth: import('./game').AuthAPI
-  minecraft: import('./game').MinecraftAPI
-  getSnapshot(): Promise<LauncherSnapshot>
-  setRam(ram: number): Promise<Result<LauncherSettings>>
-  savePreferences(preferences: GamePreferences): Promise<Result<LauncherSettings>>
-  chooseInstallationDirectory(): Promise<Result<string | null>>
-  openGameDirectory(): Promise<Result<void>>
-  openUserModsDirectory(): Promise<Result<void>>
-  getDeveloperPack(): Promise<Result<import('./developer').DeveloperPackInfo>>
-  generateDeveloperPack(
-    options: import('./developer').DeveloperPackOptions
-  ): Promise<Result<LauncherSettings>>
-  setDeveloperMode(enabled: boolean): Promise<Result<LauncherSettings>>
-  openDeveloperPackDirectory(): Promise<Result<void>>
-  saveOfflineAccount(username: string, previousUuid?: string): Promise<Result<LauncherSettings>>
-  selectAccount(uuid: string | null): Promise<Result<LauncherSettings>>
-  removeAccount(uuid: string): Promise<Result<LauncherSettings>>
-}

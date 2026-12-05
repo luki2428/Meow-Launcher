@@ -1,5 +1,10 @@
 import { isAbsolute, resolve, parse } from 'node:path'
 import { z } from 'zod'
+import { optionalIdSchema } from '../shared/validation'
+
+export { optionalIdSchema }
+export const afterLaunchSchema = z.enum(['keep', 'minimize', 'hide'])
+export const updateChannelSchema = z.enum(['stable', 'beta'])
 
 export const preferencesSchema = z
   .object({
@@ -17,6 +22,11 @@ export const preferencesSchema = z
     windowWidth: z.number().int().min(854).max(7680),
     windowHeight: z.number().int().min(480).max(4320),
     fullscreen: z.boolean(),
-    userModsEnabled: z.boolean().default(true)
+    userModsEnabled: z.boolean().default(true),
+    afterLaunch: afterLaunchSchema.optional()
   })
   .strict()
+
+export const optionalModsSchema = z
+  .record(optionalIdSchema, z.boolean())
+  .refine((value) => Object.keys(value).length <= 200)

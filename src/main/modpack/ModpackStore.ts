@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import type { InstanceService } from '../minecraft/InstanceService'
 import { inside } from '../shared/validation'
 import { LauncherError } from '../shared/LauncherError'
-import { packStateSchema, type PackState } from './manifest'
+import { packStateSchema, type Digests, type PackState } from './manifest'
 
 export class ModpackStore {
   constructor(private readonly instances: InstanceService) {}
@@ -20,13 +20,22 @@ export class ModpackStore {
   }
 
   async hash(path: string): Promise<string | null> {
+    return (await this.hashes(path))?.sha256 ?? null
+  }
+
+  /** SHA-256 and SHA-512 from a single read; null when the file does not exist. */
+  async hashes(path: string): Promise<Digests | null> {
     await this.checked(path)
     try {
       if (!(await lstat(path)).isFile())
         throw new LauncherError('MODPACK_PATH_CONFLICT', 'Plik paczki koliduje z katalogiem.')
-      const hash = createHash('sha256')
-      for await (const chunk of createReadStream(path)) hash.update(chunk)
-      return hash.digest('hex')
+      const sha256 = createHash('sha256')
+      const sha512 = createHash('sha512')
+      for await (const chunk of createReadStream(path)) {
+        sha256.update(chunk)
+        sha512.update(chunk)
+      }
+      return { sha256: sha256.digest('hex'), sha512: sha512.digest('hex') }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
       throw error

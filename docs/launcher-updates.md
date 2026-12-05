@@ -1,37 +1,138 @@
-# Aktualizacje launchera
+# Aktualizacje i wydania launchera
 
-Zainstalowany launcher przy każdym uruchomieniu sprawdza stabilne wydania
-`luki2428/Meow-Launcher` w GitHub Releases. Pobiera nowszą wersję w tle,
-weryfikuje ją przez electron-updater i uruchamia instalator z ponownym startem
-aplikacji. Instalacja lub działająca gra odracza restart do zakończenia tych operacji.
-Stopka pokazuje stan aktualizacji. Błąd sieci, brak wydania lub wadliwy plik
-nie blokuje używania obecnej wersji; kolejna próba następuje przy następnym starcie.
+## Jak launcher się aktualizuje
+
+Zainstalowany launcher przy każdym uruchomieniu sprawdza wydania `luki2428/Meow-Launcher`
+w GitHub Releases. Nowsza wersja pobiera się w tle, electron-updater sprawdza jej sumę SHA-512,
+a instalacja (z ponownym startem launchera) rusza, gdy nic się nie dzieje. Działająca gra lub
+instalacja paczki odracza restart do ich zakończenia. Błąd sieci, brak wydania albo wadliwy plik
+nie blokuje obecnej wersji; kolejna próba następuje przy następnym starcie lub po **Sprawdź teraz**.
 Tryb `npm run dev` nie pobiera ani nie instaluje aktualizacji.
 
-## Publikowanie wersji Windows
+### Kanał Stabilny i Beta
 
-1. Zwiększ `version` w `package.json`, np. z `1.0.0` na `1.0.1`.
-2. Uruchom `npm run build:win -- --publish never` lub
-   `npm run build` i `npx electron-builder --win --publish never`.
-3. W repozytorium utwórz publiczne, stabilne wydanie z tagiem zgodnym z wersją,
-   np. `v1.0.1` (nie draft ani prerelease).
-4. Dodaj komplet plików z `dist`: instalator `meowlauncher-1.0.1-setup.exe`,
-   odpowiadający mu `.exe.blockmap` oraz `latest.yml`. Publikuj wydanie dopiero
-   po dodaniu wszystkich plików. Nie zmieniaj ręcznie nazw ani sum w metadanych.
+**Ustawienia → Aktualizacje → Kanał aktualizacji**:
 
-Można też opublikować komplet przez `npx electron-builder --win --publish always`
-po wykonaniu `npm run build`, z `GH_TOKEN` ustawionym wyłącznie w środowisku
-publikującym. Nigdy nie dołączaj tokenu do aplikacji. Repozytorium i pliki wydań
-muszą być publicznie dostępne dla użytkowników.
+| Kanał    | Co dostaje                                                                                      |
+| -------- | ----------------------------------------------------------------------------------------------- |
+| Stabilny | Tylko pełne wydania `vX.Y.Z` (oznaczone na GitHubie jako _Latest_).                             |
+| Beta     | Także wydania testowe `vX.Y.Z-beta.N` (prerelease): najnowsze opublikowane, beta albo stabilne. |
 
-Mechanizm używa NSIS dla Windows i sum SHA-512 generowanych przez Electron Builder
-(odrębnie od SHA-256 plików modpacka). Nie wyłącza weryfikacji podpisu instalatora.
-macOS wymaga podpisanych wydań oraz plików ZIP i `latest-mac.yml`;
-Linux wymaga odpowiednich artefaktów i `latest-linux.yml`.
+- Zmiana kanału od razu sprawdza aktualizacje. Nie da się jej zmienić w trakcie sprawdzania,
+  pobierania ani instalowania aktualizacji (blokuje to też proces Main, nie tylko UI).
+- Powrót z Beta na Stabilny **nie cofa wersji** (`allowDowngrade` jest zawsze wyłączone).
+  Launcher zostaje na obecnej becie, aż pojawi się stabilne wydanie nowsze od niej.
+- Domyślny kanał to Stabilny. Pierwsze uruchomienie bety (także zainstalowanej na wersję stabilną)
+  zapisuje kanał Beta, chyba że gracz wcześniej sam wybrał kanał — dzięki temu tester zostaje na Becie
+  również po aktualizacji do następnej wersji stabilnej. Wybór gracza w ustawieniach zawsze ma
+  pierwszeństwo.
+- W kanale Beta stabilna poprawka opublikowana po becie na chwilę „zasłania” tę betę (updater bierze
+  najnowsze opublikowane wydanie); kolejny push do `beta` to naprawia.
+- Launcher nigdy nie ustawia `autoUpdater.channel` (jego setter włącza downgrade); Beta to po prostu
+  `allowPrerelease = true`.
 
-Starsze wersje bez tego mechanizmu trzeba jednorazowo zastąpić nowym instalatorem.
-Test całości wymaga zainstalowania starszego wydania z updaterem i opublikowania
-nowszego: sprawdź pobieranie, restart, nowy numer wersji, zachowanie ustawień,
-pracę bez internetu i odroczenie instalacji podczas uruchomionej gry.
+## Automatyczne wydania (GitHub Actions)
 
-Dokumentacja: https://www.electron.build/v26/docs/features/auto-update/
+Workflow [`.github/workflows/release.yml`](../.github/workflows/release.yml):
+
+| Zdarzenie                         | Co się dzieje                                                             |
+| --------------------------------- | ------------------------------------------------------------------------- |
+| pull request do `main` lub `beta` | testy                                                                     |
+| push do `main`                    | testy → jeśli tagu `vX.Y.Z` jeszcze nie ma: instalator → wydanie stabilne |
+| push do `beta`                    | testy → instalator → prerelease `vX.Y.Z-beta.N` (N = numer uruchomienia)  |
+
+Testy (Windows, Node 24 LTS): `typecheck`, `typecheck:tests`, `lint`, `npm test`, `test:electron`, `test:ui`.
+Zrzuty ekranów z `test:ui` są dostępne jako artefakt `zrzuty-ui` przy każdym uruchomieniu.
+
+Wydanie zawiera instalator `meowlauncher-X-setup.exe`, jego `.blockmap` oraz `latest.yml`
+(stabilne) albo `beta.yml` (beta). Stabilne ma też kopię `MeowLauncher-Setup.exe` — stały adres
+`releases/latest/download/MeowLauncher-Setup.exe` dla strony pobierania. Wydanie powstaje jako szkic,
+dostaje wszystkie pliki i dopiero wtedy jest publikowane, więc launchery nigdy nie widzą niepełnego
+wydania. Tag wskazuje dokładnie ten commit, który przeszedł testy i został zbudowany.
+
+Instalator buduje się z `--publish never`; wydanie tworzy `gh release`. Electron Builder dla GitHuba
+zawsze zapisuje `latest.yml`, więc dla bety workflow zmienia nazwę na `beta.yml` (treść jest ta sama).
+Nie ustawiaj `publish.channel`: trafiłby do `app-update.yml` w aplikacji i zepsuł powrót na Stabilny.
+
+### Numer wersji
+
+`version` w `package.json` to **następna** wersja, zawsze w postaci `X.Y.Z` (bez `-beta`).
+Reguły są w [`scripts/release-plan.ts`](../scripts/release-plan.ts) i mają testy w `tests/release.test.ts`.
+
+- **main** wydaje `vX.Y.Z`, jeśli takiego tagu jeszcze nie ma. Wersja musi być wyższa niż ostatnie
+  stabilne wydanie. Gdy już jest wydana, push tylko uruchamia testy (z informacją w podsumowaniu).
+- **beta** wydaje `vX.Y.Z-beta.N`. Wersja musi być wyższa niż ostatnie stabilne wydanie, bo
+  `1.1.0-beta.5` jest według semver _niższa_ niż `1.1.0` i nikt by jej nie dostał. W takiej sytuacji
+  workflow kończy się błędem „Podbij version”.
+- Ponowne uruchomienie tego samego joba nie publikuje drugi raz.
+
+### Typowy cykl
+
+1. Na `beta` ustaw `version` na `1.1.0`. Każdy push to `1.1.0-beta.N` dla testerów.
+2. Gdy wersja jest gotowa, zmerguj `beta` do `main`: powstaje `v1.1.0` dla wszystkich
+   (testerzy też ją dostaną, bo `1.1.0` > `1.1.0-beta.N`).
+3. Na `beta` podbij `version` na `1.2.0`, zanim wypchniesz kolejną betę.
+
+Poprawka tylko dla stabilnej: na `main` podbij np. `1.0.1` i wypchnij.
+
+### Jednorazowa konfiguracja
+
+1. **Zmienna `MICROSOFT_CLIENT_ID`**: Settings → Secrets and variables → Actions → **Variables** →
+   New repository variable. To publiczny identyfikator aplikacji, nie sekret. Bez niego build wydania
+   kończy się błędem, żeby nie wydać launchera bez logowania Microsoft.
+2. **Branch `beta`**: `git switch -c beta`, a potem `git push -u origin beta`.
+3. **Strona**: Settings → Pages → Build and deployment → Source: **GitHub Actions**.
+4. Opcjonalnie: Settings → Branches → reguła dla `main` wymagająca zielonego joba **Testy**.
+
+Workflow nie potrzebuje żadnych sekretów: używa wbudowanego `GITHUB_TOKEN`, a uprawnienie
+`contents: write` ma tylko job publikujący wydanie.
+
+### Ręczne wydanie (awaryjnie)
+
+```sh
+npm run build
+npx electron-builder --win --publish never -c.extraMetadata.version=1.0.1
+gh release create v1.0.1 dist/meowlauncher-1.0.1-setup.exe dist/meowlauncher-1.0.1-setup.exe.blockmap dist/latest.yml --draft --title "Meow Launcher 1.0.1" --generate-notes
+gh release edit v1.0.1 --draft=false --latest
+```
+
+Dla bety zmień nazwę `dist/latest.yml` na `beta.yml` i opublikuj z `--prerelease --latest=false`.
+Nie zmieniaj ręcznie nazw instalatora ani sum w plikach `.yml`.
+
+## Podpis cyfrowy
+
+Instalator nie jest jeszcze podpisany, więc Windows SmartScreen pokazuje ostrzeżenie przy pierwszej
+instalacji. Aktualizacje są weryfikowane sumą SHA-512 z pliku `.yml` wydania. Podpisany instalator
+jest na roadmapie (certyfikat code signing lub Azure Trusted Signing).
+
+## Strona pobierania
+
+Folder [`site/`](../site) to statyczna strona publikowana przez
+[`.github/workflows/pages.yml`](../.github/workflows/pages.yml) po zmianach w `site/` na `main`.
+Adres domyślny: <https://luki2428.github.io/Meow-Launcher/>. Strona czyta wersje z publicznego API
+GitHuba, więc po nowym wydaniu nie trzeba jej wdrażać. Główny przycisk pobiera najnowszą stabilną
+wersję, a przycisk bety pojawia się, gdy beta jest nowsza. Bez JavaScriptu przycisk i tak prowadzi
+do najnowszego stabilnego instalatora. Strona ma własną politykę CSP i lokalne fonty (licencje OFL
+w `site/fonts`).
+
+### Własna domena
+
+1. Settings → Pages → **Custom domain**: wpisz domenę i zapisz. Przy wdrażaniu przez Actions plik
+   `CNAME` w repozytorium nie jest potrzebny.
+2. U dostawcy DNS:
+   - **subdomena** (np. `launcher.twojadomena.pl`): rekord `CNAME` → `luki2428.github.io`
+     (bez nazwy repozytorium);
+   - **domena główna** (np. `twojadomena.pl`): cztery rekordy `A` → `185.199.108.153`,
+     `185.199.109.153`, `185.199.110.153`, `185.199.111.153` oraz opcjonalnie `AAAA` →
+     `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`
+     (albo jeden `ALIAS`/`ANAME` → `luki2428.github.io`). Dodaj też `CNAME` dla `www` →
+     `luki2428.github.io`.
+3. Gdy DNS zacznie działać, zaznacz **Enforce HTTPS** (certyfikat może pojawić się dopiero po
+   kilkudziesięciu minutach, a propagacja DNS trwa do 24 godzin).
+4. Zalecane: zweryfikuj domenę w ustawieniach konta (Settings → Pages → Add a domain, rekord `TXT`),
+   żeby nikt inny nie mógł jej podpiąć do swojej strony.
+
+Linki na stronie są względne, więc działa ona bez zmian pod adresem github.io i pod własną domeną.
+
+Dokumentacja: [auto-update Electron Builder](https://www.electron.build/v26/docs/features/auto-update/) ·
+[własna domena GitHub Pages](https://docs.github.com/pages/configuring-a-custom-domain-for-your-github-pages-site)

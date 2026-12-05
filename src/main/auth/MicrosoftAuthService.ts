@@ -31,6 +31,26 @@ interface MicrosoftDependencies {
 }
 
 const scopes = ['XboxLive.signin', 'offline_access']
+const LOGIN_TIMEOUT = 5 * 60_000
+
+/** Resolves like `promise`, but rejects as soon as `signal` aborts. */
+function untilAborted<T>(signal: AbortSignal, promise: Promise<T>): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason)
+  return new Promise<T>((resolve, reject) => {
+    const abort = (): void => reject(signal.reason)
+    signal.addEventListener('abort', abort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', abort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', abort)
+        reject(error)
+      }
+    )
+  })
+}
 const persistedSchema = z.object({
   cache: z.string(),
   homeAccountId: z.string(),
@@ -62,22 +82,31 @@ export class MicrosoftAuthService {
     })
   }
 
-  async login(): Promise<MicrosoftAccount> {
+  /**
+   * Interactive login in the system browser. MSAL cannot cancel its loopback wait, so we stop
+   * waiting instead: on abort or after LOGIN_TIMEOUT the result is ignored and the queue frees.
+   */
+  async login(signal?: AbortSignal): Promise<MicrosoftAccount> {
     log.info('Microsoft auth: start')
+    const stop = AbortSignal.any([AbortSignal.timeout(LOGIN_TIMEOUT), ...(signal ? [signal] : [])])
     try {
       const client = this.client()
-      const token = await client.acquireTokenInteractive({
-        scopes,
-        prompt: 'select_account',
-        openBrowser: async (url) => {
-          const parsed = new URL(url)
-          if (parsed.protocol !== 'https:' || parsed.hostname !== 'login.microsoftonline.com')
-            throw new Error('Invalid OAuth URL')
-          await shell.openExternal(url)
-        },
-        successTemplate: resultPage('Logowanie zakończone. Wróć do Meow Launcher.'),
-        errorTemplate: resultPage('Nie udało się zalogować. Wróć do Meow Launcher.')
-      })
+      const token = await untilAborted(
+        stop,
+        client.acquireTokenInteractive({
+          scopes,
+          prompt: 'select_account',
+          openBrowser: async (url) => {
+            const parsed = new URL(url)
+            if (parsed.protocol !== 'https:' || parsed.hostname !== 'login.microsoftonline.com')
+              throw new Error('Invalid OAuth URL')
+            await shell.openExternal(url)
+          },
+          successTemplate: resultPage('Logowanie zakończone. Wróć do Meow Launcher.'),
+          errorTemplate: resultPage('Nie udało się zalogować. Wróć do Meow Launcher.')
+        })
+      )
+      stop.throwIfAborted()
       if (!token.account) throw new MicrosoftStageError('oauth', new Error('Missing account'))
       const session = await this.exchange(token.accessToken)
       this.store.saveMicrosoftAccount(
@@ -91,6 +120,17 @@ export class MicrosoftAuthService {
       log.info('Microsoft auth: success')
       return session.account
     } catch (error) {
+      if (signal?.aborted) {
+        log.info('Microsoft auth: cancelled')
+        throw new LauncherError('MICROSOFT_LOGIN_CANCELLED', 'Logowanie Microsoft anulowane.')
+      }
+      if (stop.aborted) {
+        log.warn('Microsoft auth: browser step timed out')
+        throw new LauncherError(
+          'MICROSOFT_TIMEOUT',
+          'Logowanie w przeglądarce trwało zbyt długo. Spróbuj ponownie.'
+        )
+      }
       const failure = classifyMicrosoftError(error)
       log.warn(`Microsoft auth: failed (${failure.diagnostic})`)
       throw failure.error

@@ -12,10 +12,13 @@ import { MinecraftService } from '../src/main/minecraft/MinecraftService'
 import { createOfflineAccount } from '../src/main/services/OfflineAccount'
 import type { ResolvedVersion } from '@xmcl/core'
 import type { InstanceConfig } from '../src/main/shared/validation'
+import { LauncherError } from '../src/main/shared/LauncherError'
+import type { LauncherProgress } from '../src/shared/game'
 
 log.transports.file.level = false
 log.transports.console.level = false
 const sha = (text: string): string => createHash('sha256').update(text).digest('hex')
+const sha512 = (text: string): string => createHash('sha512').update(text).digest('hex')
 const file = (path: string, body: string): PackManifest['files'][number] => ({
   path,
   url: 'https://pack.example/' + path,
@@ -265,7 +268,7 @@ test('recovers ownership after interrupted commit when the remote manifest chang
   await f.update()
   await f.service.store.write({
     version: '1',
-    files: [file('mods/a.jar', 'a')].map(({ path, sha256 }) => ({ path, sha256 })),
+    files: [{ path: 'mods/a.jar', sha256: sha('a') }],
     pending: [{ path: 'mods/interrupted.jar', sha256: sha('partial') }]
   })
   await writeFile(join(f.game, 'mods/interrupted.jar'), 'partial')
@@ -366,4 +369,207 @@ test('launch updates the pack before Java/game and uses manifest versions; failu
   await assert.rejects(service.launch(options), { code: 'CHECKSUM_MISMATCH' })
   assert.equal(launched, 1)
   assert.equal(service.getState().state, 'error')
+})
+
+test('manifest needs a digest per file and only known, unique optional groups', () => {
+  const base = { version: '1', minecraft: '1.21.1', loader: { type: 'vanilla' } }
+  const url = 'https://pack.example/a.jar'
+  for (const invalid of [
+    { ...base, files: [{ path: 'mods/a.jar', url }] },
+    { ...base, files: [{ path: 'mods/a.jar', url, sha512: 'ab' }] },
+    { ...base, files: [{ path: 'mods/a.jar', url, sha256: sha('a'), optional: 'ghost' }] },
+    {
+      ...base,
+      optional: [
+        { id: 'x', name: 'X' },
+        { id: 'x', name: 'Y' }
+      ],
+      files: []
+    },
+    { ...base, optional: [{ id: 'Bad Id', name: 'X' }], files: [] }
+  ])
+    assert.equal(manifestSchema.safeParse(invalid).success, false)
+  const parsed = manifestSchema.parse({
+    ...base,
+    optional: [{ id: 'x', name: 'X' }],
+    files: [{ path: 'mods/a.jar', url, sha512: sha512('a').toUpperCase(), optional: 'x' }]
+  })
+  assert.equal(parsed.optional?.[0].default, false)
+  assert.equal(parsed.files[0].sha512, sha512('a'))
+})
+
+test('sha512-only files install, are recorded with both digests and reverified', async (t) => {
+  const f = await fixture(t)
+  f.bodies.set('mods/m.jar', 'modrinth')
+  const remote = manifest('1', [
+    { path: 'mods/m.jar', url: 'https://pack.example/mods/m.jar', sha512: sha512('modrinth') }
+  ])
+  await f.service.synchronize(f.config, remote, () => {})
+  assert.equal(await readFile(join(f.game, 'mods/m.jar'), 'utf8'), 'modrinth')
+  const state = await f.service.store.read()
+  assert.deepEqual(state.files, [
+    { path: 'mods/m.jar', sha256: sha('modrinth'), sha512: sha512('modrinth') }
+  ])
+  await f.service.synchronize(f.config, remote, () => {})
+  assert.equal(f.downloads(), 1)
+  await writeFile(join(f.game, 'mods/m.jar'), 'local')
+  f.bodies.set('mods/m.jar', 'tampered')
+  await assert.rejects(
+    f.service.synchronize(f.config, remote, () => {}),
+    {
+      code: 'CHECKSUM_MISMATCH'
+    }
+  )
+  assert.equal(await readFile(join(f.game, 'mods/m.jar'), 'utf8'), 'local')
+})
+
+test('download progress reports whole-pack counters', async (t) => {
+  const f = await fixture(t)
+  f.bodies.set('mods/b.jar', 'bbbb')
+  const reports: LauncherProgress[] = []
+  await f.service.synchronize(
+    f.config,
+    manifest('1', [
+      { ...file('mods/a.jar', 'a'), size: 1 },
+      { ...file('mods/b.jar', 'bbbb'), size: 4 }
+    ]),
+    (progress) => reports.push(progress)
+  )
+  const downloads = reports.filter((report) => report.stage === 'downloading')
+  assert.equal(downloads.at(-1)?.bytesTotal, 5)
+  assert.equal(downloads.at(-1)?.bytesDone, 5)
+  assert.equal(downloads.at(-1)?.filesTotal, 2)
+  assert.equal(downloads.at(-1)?.progress, 100)
+})
+
+test('optional groups follow user choices, are removed when switched off and drive the check', async (t) => {
+  const f = await fixture(t)
+  const choices: Record<string, boolean> = {}
+  const service = new ModpackService(f.instances, () => choices)
+  f.bodies.set('mods/shader.jar', 'shader')
+  f.bodies.set('mods/map.jar', 'map')
+  const remote: PackManifest = {
+    ...manifest('1', [
+      file('mods/a.jar', 'a'),
+      { ...file('mods/shader.jar', 'shader'), size: 6, optional: 'shaders' },
+      { ...file('mods/map.jar', 'map'), size: 3, optional: 'minimap' }
+    ]),
+    name: 'Meow Pack',
+    optional: [
+      { id: 'shaders', name: 'Shadery', description: '', default: false },
+      { id: 'minimap', name: 'Minimapa', description: '', default: true }
+    ]
+  }
+  const base = globalThis.fetch
+  globalThis.fetch = async (url, init) =>
+    new URL(String(url)).pathname === '/manifest.json' ? Response.json(remote) : base(url, init)
+  const source = f.config.modpack!
+
+  const before = await service.inspect(source)
+  assert.equal(before.upToDate, false)
+  assert.equal(before.installed, null)
+  assert.equal(before.files, 2)
+  assert.equal(before.bytes, 3)
+  assert.equal(before.info.modCount, 2)
+  assert.deepEqual(
+    before.optional.map((group) => [group.id, group.enabled, group.size]),
+    [
+      ['shaders', false, 6],
+      ['minimap', true, 3]
+    ]
+  )
+  assert.equal(f.downloads(), 0)
+
+  await service.synchronize(f.config, remote, () => {})
+  assert.equal(await readFile(join(f.game, 'mods/map.jar'), 'utf8'), 'map')
+  await assert.rejects(readFile(join(f.game, 'mods/shader.jar')), { code: 'ENOENT' })
+  assert.equal((await service.inspect(source)).upToDate, true)
+
+  choices.shaders = true
+  choices.minimap = false
+  const toggled = await service.inspect(source)
+  assert.equal(toggled.upToDate, false)
+  assert.equal(toggled.files, 1)
+  await service.synchronize(f.config, remote, () => {})
+  assert.equal(await readFile(join(f.game, 'mods/shader.jar'), 'utf8'), 'shader')
+  await assert.rejects(readFile(join(f.game, 'mods/map.jar')), { code: 'ENOENT' })
+  assert.equal((await service.inspect(source)).upToDate, true)
+
+  const saved = await service.saved()
+  assert.equal(saved?.info.name, 'Meow Pack')
+  assert.equal(saved?.info.version, '1')
+  assert.equal(saved?.info.modCount, 2)
+})
+
+test('offline play starts the installed pack without contacting the pack source', async (t) => {
+  const f = await fixture(t)
+  await f.update({
+    ...manifest('5', [file('mods/a.jar', 'a')]),
+    minecraft: '1.21.4',
+    loader: { type: 'fabric', version: '0.16.10' }
+  })
+  const account = createOfflineAccount('Steve')
+  const options = { accountId: account.id, instanceId: 'main', minMemoryMb: 512, maxMemoryMb: 1024 }
+  const runtimes: string[] = []
+  const build = (
+    modpack: ConstructorParameters<typeof MinecraftService>[6],
+    packSource?: () => Promise<NonNullable<InstanceConfig['modpack']> | null>
+  ): MinecraftService =>
+    new MinecraftService(
+      f.instances,
+      { getValidMinecraftSession: async () => ({ account, accessToken: '0' }) },
+      {
+        ensureRuntime: async (config) => {
+          runtimes.push(`${config.minecraft}/${config.loader.type}`)
+          return 'java.exe'
+        }
+      },
+      {
+        ensureMinecraftInstalled: async () => ({}) as ResolvedVersion,
+        ensureLoaderInstalled: async () => 'version'
+      },
+      { launch: async () => {} },
+      { running: false },
+      modpack,
+      undefined,
+      undefined,
+      { packSource }
+    )
+  const offline = build({
+    check: async () => assert.fail('offline play must not fetch the manifest'),
+    synchronize: async () => assert.fail('offline play must not synchronise'),
+    saved: () => f.service.saved()
+  })
+  await offline.launch({ ...options, offlinePack: true })
+  assert.deepEqual(runtimes, ['1.21.4/fabric'])
+
+  const missing = build({
+    check: async () => null,
+    synchronize: async () => {},
+    saved: async () => null
+  })
+  await assert.rejects(missing.launch({ ...options, offlinePack: true }), {
+    code: 'PACK_OFFLINE_UNAVAILABLE'
+  })
+
+  // instance.json names no pack, so the remote source is used.
+  let checked: unknown
+  const remote = build(
+    {
+      check: async (config) => {
+        checked = config.modpack
+        return null
+      },
+      synchronize: async () => {}
+    },
+    async () => f.config.modpack!
+  )
+  await remote.launch(options)
+  assert.deepEqual(checked, f.config.modpack)
+
+  const unreachable = build({ check: async () => null, synchronize: async () => {} }, async () => {
+    throw new LauncherError('PACK_SOURCE_UNAVAILABLE', 'Brak konfiguracji.')
+  })
+  await assert.rejects(unreachable.launch(options), { code: 'PACK_SOURCE_UNAVAILABLE' })
+  assert.equal(unreachable.getState().state, 'error')
 })

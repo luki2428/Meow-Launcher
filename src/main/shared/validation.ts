@@ -13,6 +13,8 @@ export const versionSchema = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,99}$/)
   .refine((v) => !v.includes('..'))
+/** Id of an optional mod group: lowercase, safe to use as a JSON key. */
+export const optionalIdSchema = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,63}$/)
 export const instanceSchema = z
   .object({
     id: z.literal('main'),
@@ -48,7 +50,8 @@ export const launchSchema = z
       .string()
       .regex(/^[A-Za-z0-9.-]+(?::[0-9]{1,5})?$/)
       .max(260)
-      .optional()
+      .optional(),
+    offlinePack: z.boolean().optional()
   })
   .strict()
   .refine((v) => v.minMemoryMb <= v.maxMemoryMb)

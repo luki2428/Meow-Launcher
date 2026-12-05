@@ -1,19 +1,37 @@
-import { app, BrowserWindow, safeStorage } from 'electron'
+// Real Electron: safeStorage, the sandboxed preload and every guard on the IPC bridge.
+// Build first (electron-vite build), then:
+//   npx esbuild tests/electron-smoke.ts --bundle --platform=node --packages=external --outfile=out/tests/electron-smoke.cjs
+//   npx electron out/tests/electron-smoke.cjs
+import { app, BrowserWindow, dialog, safeStorage } from 'electron'
 import Store from 'electron-store'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { AccountStore } from '../src/main/auth/AccountStore'
+import { registerIpc } from '../src/main/ipc/registerIpc'
 import { SettingsService } from '../src/main/services/SettingsService'
 import { createLauncher } from '../src/main/services/createLauncher'
-import { registerHandlers } from '../src/main/ipc/registerHandlers'
 
-app.setPath('userData', resolve('.smoke/electron'))
+const directory = resolve('.smoke/electron')
+rmSync(directory, { recursive: true, force: true })
+mkdirSync(directory, { recursive: true })
+app.setPath('userData', directory)
+
+const finish = (error?: unknown): void => {
+  writeFileSync(
+    resolve('.smoke/electron-report.json'),
+    JSON.stringify({ ok: !error, error: error instanceof Error ? error.stack : error })
+  )
+  if (error) console.error(error)
+  app.exit(error ? 1 : 0)
+}
+setTimeout(() => finish(new Error('Timeout')), 30_000)
+
 void app
   .whenReady()
   .then(async () => {
-    const directory = app.getPath('userData')
+    // Sessions are encrypted at rest and never stored in plain text.
     const blobs = new Store<{ sessions: Record<string, string> }>({
       cwd: directory,
       name: 'smoke-secrets',
@@ -23,6 +41,8 @@ void app
     accounts.writeSession('smoke', 'fake-test-refresh-token')
     assert.ok(!readFileSync(blobs.path, 'utf8').includes('fake-test-refresh-token'))
     assert.equal(accounts.readSession('smoke'), 'fake-test-refresh-token')
+
+    // Not started on purpose: no network, only the bridge.
     const launcher = createLauncher()
     const window = new BrowserWindow({
       show: false,
@@ -34,37 +54,73 @@ void app
       }
     })
     const url = pathToFileURL(resolve('out/renderer/index.html')).href
-    registerHandlers(window, url, launcher)
+    // The folder comes only from the system dialog: first a choice, then a cancel.
+    const target = resolve(directory, 'Gry', 'Meow')
+    mkdirSync(target, { recursive: true })
+    const answers = [
+      { canceled: false, filePaths: [target] },
+      { canceled: true, filePaths: [] }
+    ]
+    dialog.showOpenDialog = (async () => answers.shift()) as unknown as typeof dialog.showOpenDialog
+    registerIpc(window, url, launcher)
     await window.loadURL(url)
     const result = await window.webContents.executeJavaScript(`(async () => {
-    const added = await window.launcher.auth.loginOffline('SmokeIPC');
-    const accounts = await window.launcher.auth.getAccounts();
-    const state = await window.launcher.minecraft.getState();
-    const rejected = await window.launcher.minecraft.launch({ instanceId: '../escape', javaPath: 'evil.exe' });
-    const removed = added.ok ? await window.launcher.auth.logout(added.data.id) : null;
-    return { added, accounts, state, rejected, removed, nodeVisible: typeof window.require };
-  })()`)
+      const api = window.launcher;
+      const initial = await api.getState();
+      const added = await api.accounts.addOffline('SmokeIPC');
+      const afterAdd = await api.getState();
+      const badNick = await api.accounts.addOffline('../evil');
+      const badRam = await api.settings.update({ ram: 'dużo' });
+      const badKey = await api.settings.update({ installationDirectory: 'C:/Windows' });
+      const removed = added.ok ? await api.accounts.remove(added.data.id) : null;
+      const afterRemove = await api.getState();
+      // The preload forwards only { offlinePack }; with no account the launch must refuse to start.
+      const badPlay = await api.game.play({ javaPath: 'evil.exe' });
+      const beta = await api.updates.setChannel('beta');
+      const badChannel = await api.updates.setChannel('nightly');
+      const afterChannel = await api.getState();
+      const chosen = await api.settings.chooseDirectory();
+      const afterChoose = await api.getState();
+      const cancelled = await api.settings.chooseDirectory();
+      const afterCancel = await api.getState();
+      return {
+        initial, added, afterAdd, badNick, badRam, badKey, badPlay, removed, afterRemove,
+        beta, badChannel, afterChannel, chosen, afterChoose, cancelled, afterCancel,
+        nodeVisible: typeof window.require,
+        processVisible: typeof window.process,
+        apiFrozen: Object.isFrozen(api) || !Object.getOwnPropertyDescriptor(window, 'launcher').writable
+      };
+    })()`)
+
+    assert.equal(result.initial.game.state, 'idle')
+    assert.equal(result.initial.settings.accounts.length, 0)
     assert.equal(result.added.ok, true)
-    assert.equal(result.accounts.ok, true)
-    assert.equal(result.state.data.state, 'idle')
-    assert.equal(result.rejected.ok, false)
+    assert.equal(result.afterAdd.settings.accounts.length, 1)
+    assert.equal(result.afterAdd.settings.selectedAccount, result.added.data.uuid)
+    assert.equal(result.badNick.ok, false)
+    assert.equal(result.badRam.ok, false)
+    assert.equal(result.badKey.ok, false)
+    assert.equal(result.badPlay.ok, false)
     assert.equal(result.removed.ok, true)
+    assert.equal(result.afterRemove.settings.accounts.length, 0)
+    assert.equal(result.beta.ok, true, JSON.stringify(result.beta))
+    assert.equal(result.badChannel.ok, false)
+    assert.equal(result.afterChannel.settings.updateChannel, 'beta')
+    assert.equal(result.chosen.ok, true, JSON.stringify(result.chosen))
+    assert.equal(result.chosen.data, target)
+    assert.equal(result.afterChoose.settings.installationDirectory, target)
+    assert.equal(result.cancelled.ok, true)
+    assert.equal(result.cancelled.data, null)
+    assert.equal(result.afterCancel.settings.installationDirectory, target)
     assert.equal(result.nodeVisible, 'undefined')
+    assert.equal(result.processVisible, 'undefined')
+    assert.ok(result.apiFrozen)
     assert.ok(!JSON.stringify(result).includes('fake-test-refresh-token'))
     console.log(
-      'PASS: real Electron safeStorage encryption/decryption; sandboxed preload, account IPC, state IPC, rejected unsafe launch.'
+      'PASS: safeStorage, sandboxed preload, account, folder and update-channel IPC, zod rejects bad payloads, play refused without an account.'
     )
-    writeFileSync(
-      resolve('.smoke/electron-report.json'),
-      JSON.stringify({ ok: true, encryption: true, ipc: true, sandbox: true })
-    )
+    launcher.dispose()
     window.destroy()
-    app.exit(0)
+    finish()
   })
-  .catch((error: unknown) => {
-    writeFileSync(
-      resolve('.smoke/electron-report.json'),
-      JSON.stringify({ ok: false, error: error instanceof Error ? error.message : 'Unknown error' })
-    )
-    app.exit(1)
-  })
+  .catch(finish)
