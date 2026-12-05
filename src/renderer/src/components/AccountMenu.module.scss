@@ -42,8 +42,11 @@
   white-space: nowrap;
 }
 
+// Account type: the label stays grey, only the dot carries colour (orange is reserved for actions).
 .microsoft,
-.offline {
+.offline,
+.microsoftPlain,
+.offlinePlain {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -57,23 +60,23 @@
     width: 5px;
     height: 5px;
     border-radius: 50%;
-    background: currentcolor;
+    background: var(--dot);
     content: '';
   }
 }
 
 .microsoft,
 .microsoftPlain {
-  color: var(--lilac);
-  font-size: 12px;
-  line-height: 16px;
+  --dot: var(--lilac);
+
+  color: var(--text-secondary);
 }
 
 .offline,
 .offlinePlain {
+  --dot: var(--text-muted);
+
   color: var(--text-muted);
-  font-size: 12px;
-  line-height: 16px;
 }
 
 .chevron {

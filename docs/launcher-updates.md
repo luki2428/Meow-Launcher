@@ -103,7 +103,7 @@ Nie zmieniaj ręcznie nazw instalatora ani sum w plikach `.yml`.
 
 Instalator nie jest jeszcze podpisany, więc Windows SmartScreen pokazuje ostrzeżenie przy pierwszej
 instalacji. Aktualizacje są weryfikowane sumą SHA-512 z pliku `.yml` wydania. Podpisany instalator
-jest na roadmapie (certyfikat code signing lub Azure Trusted Signing).
+jest w planach (certyfikat code signing lub Azure Trusted Signing).
 
 ## Strona pobierania
 

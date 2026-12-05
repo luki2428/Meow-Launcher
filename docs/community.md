@@ -47,7 +47,7 @@ Nagłówek ekranu głównego i możliwość gry ustawiasz w `edition` (wszystkie
 }
 ```
 
-Manifest i wszystkie jego pliki muszą być pod HTTPS na `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com` albo `cdn.modrinth.com`. Ta lista jest wbudowana w launcher — zdalny `config.json` nie może jej rozszerzyć, więc przejęcie repozytorium z konfiguracją nie pozwala podsunąć plików z obcego serwera. `null` oznacza brak paczki (sam Minecraft z `instance.json`). Format manifestu: [README](../README.md#aktualizacje-modpacka).
+Manifest i wszystkie jego pliki muszą być pod HTTPS na `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com` albo `cdn.modrinth.com`. Ta lista jest wbudowana w launcher — zdalny `config.json` nie może jej rozszerzyć, więc przejęcie repozytorium z konfiguracją nie pozwala podsunąć plików z obcego serwera. `null` oznacza brak paczki (sam Minecraft z `instance.json`). Format manifestu: [modpack.md](modpack.md).
 
 ## Aktualności i changelog
 
