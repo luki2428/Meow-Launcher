@@ -39,6 +39,8 @@ export interface LauncherAPI {
     gameDirectory(): Promise<Result<void>>
     userMods(): Promise<Result<void>>
     logs(): Promise<Result<void>>
+    /** Opens the Discord invite from config.json in the browser. */
+    discord(): Promise<Result<void>>
   }
   developer: {
     info(): Promise<Result<DeveloperPackInfo>>

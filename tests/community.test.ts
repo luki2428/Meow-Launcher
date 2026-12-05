@@ -169,3 +169,29 @@ test('pack source comes from the remote config and refuses to guess when config 
   const none = new CommunityService('https://raw.githubusercontent.com/o/r/main/launcher-config')
   assert.equal(await none.packSource(), null)
 })
+
+test('remote config: Discord invite from a code or a link; anything else only hides the button', () => {
+  assert.equal(communityConfigSchema.parse({}).discord, null)
+  for (const value of [
+    '6EAy2VM7Jk',
+    ' https://discord.gg/6EAy2VM7Jk ',
+    'discord.gg/6EAy2VM7Jk/',
+    'https://discord.com/invite/6EAy2VM7Jk'
+  ])
+    assert.equal(communityConfigSchema.parse({ discord: value }).discord, '6EAy2VM7Jk', value)
+  for (const value of [
+    'https://evil.example/6EAy2VM7Jk',
+    'javascript:alert(1)',
+    '6EAy 2VM7Jk',
+    'a',
+    42,
+    ''
+  ]) {
+    const config = communityConfigSchema.parse({
+      discord: value,
+      server: { host: 'mc.example.com' }
+    })
+    assert.equal(config.discord, null, String(value))
+    assert.equal(config.server?.host, 'mc.example.com')
+  }
+})

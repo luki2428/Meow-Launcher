@@ -1,5 +1,6 @@
 import { Box, House, Newspaper, Settings, type LucideIcon } from 'lucide-react'
 import type { Screen } from '../lib/app'
+import { DiscordLogo } from './DiscordLogo'
 import style from './Sidebar.module.scss'
 
 const items: { screen: Screen; label: string; icon: LucideIcon }[] = [
@@ -12,11 +13,14 @@ const items: { screen: Screen; label: string; icon: LucideIcon }[] = [
 export function Sidebar({
   screen,
   onNavigate,
-  badges
+  badges,
+  onDiscord
 }: {
   screen: Screen
   onNavigate(screen: Screen): void
   badges?: Partial<Record<Screen, boolean>>
+  /** Opens the server's Discord invite; the button is hidden without one. */
+  onDiscord?: () => void
 }): React.JSX.Element {
   return (
     <nav className={style.sidebar} aria-label="Nawigacja">
@@ -35,6 +39,19 @@ export function Sidebar({
           <span className={style.label}>{label}</span>
         </button>
       ))}
+      {onDiscord && (
+        <button
+          type="button"
+          className={`${style.item} ${style.discord}`}
+          title="Dołącz do serwera na Discordzie"
+          onClick={onDiscord}
+        >
+          <span className={style.icon}>
+            <DiscordLogo size={20} />
+          </span>
+          <span className={style.label}>Discord</span>
+        </button>
+      )}
     </nav>
   )
 }

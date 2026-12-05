@@ -30,9 +30,28 @@ const editionSchema = z.object({
   message: z.string().max(300).default(DEFAULT_EDITION_MESSAGE)
 })
 
+/**
+ * Discord invite code from a bare code or an invite link, or null when it does not look like one.
+ * The launcher always opens https://discord.gg/<code> itself, never a URL from the config.
+ */
+export function discordInvite(value: string): string | null {
+  const code = value
+    .trim()
+    .replace(/^(?:https?:\/\/)?(?:www\.)?(?:discord\.gg\/|discord(?:app)?\.com\/invite\/)/i, '')
+    .replace(/\/$/, '')
+  return /^[A-Za-z0-9-]{2,32}$/.test(code) ? code : null
+}
+
 // Unknown keys are ignored so a newer config.json does not break older launchers.
 export const communityConfigSchema = z.object({
   server: serverAddressSchema.nullable().default(null),
+  // A broken invite only hides the Discord button; it never invalidates the rest of the config.
+  discord: z
+    .string()
+    .max(200)
+    .nullable()
+    .transform((value) => (value ? discordInvite(value) : null))
+    .catch(null),
   edition: editionSchema.prefault({}),
   modpack: z
     .object({

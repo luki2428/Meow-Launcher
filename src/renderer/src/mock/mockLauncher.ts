@@ -51,6 +51,7 @@ function initial(scenario: string): LauncherState {
       playEnabled: true,
       message: ''
     },
+    discord: 'meow',
     server: {
       status: 'online',
       message: 'Nocny SMP',
@@ -352,7 +353,8 @@ export function installMockLauncher(): void {
     open: {
       gameDirectory: () => ok(undefined),
       userMods: () => ok(undefined),
-      logs: () => ok(undefined)
+      logs: () => ok(undefined),
+      discord: () => ok(undefined)
     },
     developer: {
       info: () =>

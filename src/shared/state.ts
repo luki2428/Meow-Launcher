@@ -56,6 +56,8 @@ export interface LauncherState {
   settingsWarning: string | null
   microsoftAvailable: boolean
   edition: EditionInfo
+  /** Invite code of the community Discord (from config.json), or null to hide the button. */
+  discord: string | null
   server: ServerStatus
   community: { news: CommunityEntry[]; changelog: CommunityEntry[]; warning: string | null }
   pack: {

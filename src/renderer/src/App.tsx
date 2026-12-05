@@ -35,7 +35,7 @@ interface PendingConfirm extends ConfirmOptions {
 }
 
 function Shell(): React.JSX.Element {
-  const { state, notify } = useLauncher()
+  const { state, notify, run } = useLauncher()
   const developerMode = state.settings.developerMode
   const [screen, setScreen] = useState<Screen>('home')
   const [pending, setPending] = useState<PendingConfirm | null>(null)
@@ -149,6 +149,7 @@ function Shell(): React.JSX.Element {
                 news: latestNews !== null && latestNews !== seenNews,
                 settings: state.update.stage === 'ready'
               }}
+              onDiscord={state.discord ? () => void run(api().open.discord()) : undefined}
             />
             <main className={style.content}>
               {state.settingsWarning && <Banner message={state.settingsWarning} />}

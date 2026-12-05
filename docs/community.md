@@ -19,6 +19,16 @@ W `launcher-config/config.json` zamień `null` na adres:
 
 `host` to IP (IPv4 lub IPv6 bez nawiasów) albo nazwa DNS, bez protokołu i portu. Port jest opcjonalny, domyślnie 25565. Dla domen korzystających z SRV podaj rzeczywisty host i port docelowy. Obsługiwany jest Minecraft Java Server List Ping przez TCP, bez zewnętrznego API. Serwer musi mieć włączone `enable-status`. Status, ping, liczba graczy i lista nicków (jeśli serwer ją udostępnia) odświeżają się co 30 sekund. Brak adresu oznacza status nieznany, błąd połączenia - offline: ekran główny pokazuje wtedy, zamiast listy graczy, że serwer jest wyłączony. GRAJ nadal działa, a gra spróbuje połączyć się z serwerem po uruchomieniu.
 
+## Discord
+
+```json
+{
+  "discord": "6EAy2VM7Jk"
+}
+```
+
+Kod zaproszenia (albo cały link `https://discord.gg/...`) dodaje na dole paska bocznego przycisk **Discord**, który otwiera zaproszenie w przeglądarce. Launcher sam składa adres `https://discord.gg/<kod>`, więc zdalna konfiguracja nie może podsunąć innej strony. Brak pola, `null` albo nieprawidłowy kod ukrywa przycisk i nie psuje reszty konfiguracji. Ustaw zaproszenie bez limitu czasu i użyć, inaczej przestanie działać.
+
 ## Edycja
 
 Nagłówek ekranu głównego i możliwość gry ustawiasz w `edition` (wszystkie pola opcjonalne):

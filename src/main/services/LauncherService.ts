@@ -126,6 +126,7 @@ export class LauncherService {
       settingsWarning: this.settings.warning,
       microsoftAvailable: this.deps.microsoftAvailable,
       edition: this.edition(),
+      discord: this.discordInvite(),
       server: structuredClone(this.server),
       community: structuredClone(this.content),
       pack: {
@@ -148,6 +149,11 @@ export class LauncherService {
       this.emitTimer = undefined
       this.events.emit('state', this.getState())
     }, EMIT_DELAY)
+  }
+
+  /** Invite code of the community Discord from the remote config, or null when there is none. */
+  discordInvite(): string | null {
+    return this.config?.discord ?? null
   }
 
   private edition(): EditionInfo {

@@ -17,6 +17,7 @@ export const IPC = {
   openGameDirectory: 'open:game-directory',
   openUserMods: 'open:user-mods',
   openLogs: 'open:logs',
+  openDiscord: 'open:discord',
   developerInfo: 'developer:info',
   developerGenerate: 'developer:generate',
   developerSetEnabled: 'developer:set-enabled',

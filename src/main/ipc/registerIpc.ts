@@ -123,6 +123,13 @@ export function registerIpc(
   handle(IPC.openLogs, none, () =>
     open(dirname(log.transports.file.getFile().path), 'Nie udało się otworzyć folderu logów.')
   )
+  // The renderer names nothing: the address is built here from the validated invite code.
+  handle(IPC.openDiscord, none, async () => {
+    const code = launcher.discordInvite()
+    if (!code)
+      throw new LauncherError('DISCORD_UNAVAILABLE', 'Zaproszenie na Discorda nie jest ustawione.')
+    await shell.openExternal(`https://discord.gg/${code}`)
+  })
 
   // Developer mode
   handle(IPC.developerInfo, none, () => launcher.developer.info())

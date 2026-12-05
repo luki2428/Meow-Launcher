@@ -33,6 +33,16 @@
   }
 }
 
+// Pinned to the bottom of the sidebar, away from the screens.
+.discord {
+  margin-top: auto;
+  margin-bottom: 12px;
+
+  &:hover {
+    color: #5865f2;
+  }
+}
+
 .icon {
   position: relative;
 }

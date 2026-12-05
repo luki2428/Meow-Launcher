@@ -38,7 +38,8 @@ const launcher: LauncherAPI = {
   open: {
     gameDirectory: () => ipcRenderer.invoke(IPC.openGameDirectory),
     userMods: () => ipcRenderer.invoke(IPC.openUserMods),
-    logs: () => ipcRenderer.invoke(IPC.openLogs)
+    logs: () => ipcRenderer.invoke(IPC.openLogs),
+    discord: () => ipcRenderer.invoke(IPC.openDiscord)
   },
   developer: {
     info: () => ipcRenderer.invoke(IPC.developerInfo),

@@ -42,6 +42,7 @@ function base(patch: (state: LauncherState) => void = () => undefined): Launcher
       playEnabled: true,
       message: ''
     },
+    discord: null,
     server: { status: 'online', message: '', players: 3, maxPlayers: 20 },
     community: { news: [], changelog: [], warning: null },
     pack: {
