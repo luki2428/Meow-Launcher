@@ -59,7 +59,12 @@ const manifestFileSchema = z
       .max(2 * 1024 ** 3)
       .optional(),
     /** Id of the optional group this file belongs to; absent means always installed. */
-    optional: optionalIdSchema.optional()
+    optional: optionalIdSchema.optional(),
+    /**
+     * Files outside mods/ normally keep local edits. true restores the pack version before every
+     * launch, also over edits made by the player or rewritten by the mod itself.
+     */
+    overwrite: z.boolean().optional()
   })
   .strict()
   .refine(

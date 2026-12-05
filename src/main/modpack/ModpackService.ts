@@ -49,7 +49,9 @@ export interface PackInspection {
 }
 
 const key = (file: { path: string }): string => file.path.toLowerCase()
-const preservesEdits = (file: { path: string }): boolean => !file.path.startsWith('mods/')
+// Local edits survive outside mods/, unless the manifest marks the file with overwrite.
+const preservesEdits = (file: { path: string; overwrite?: boolean }): boolean =>
+  !file.path.startsWith('mods/') && !file.overwrite
 const countMods = (files: readonly { path: string }[]): number =>
   files.filter((file) => file.path.startsWith('mods/') && file.path.endsWith('.jar')).length
 const sameSet = (a: readonly string[], b: readonly string[]): boolean =>

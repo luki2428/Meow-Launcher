@@ -196,6 +196,30 @@ test('preserves modified and preexisting configs but updates unchanged defaults'
   assert.equal(await readFile(join(f.game, 'config/default.json'), 'utf8'), 'custom')
 })
 
+test('overwrite restores the pack version of a config on every check; other configs keep edits', async (t) => {
+  const f = await fixture(t)
+  const forced = (path: string, body: string): PackManifest['files'][number] => ({
+    ...file(path, body),
+    overwrite: true
+  })
+  f.bodies.set('config/forced.toml', 'pack')
+  f.bodies.set('config/kept.toml', 'pack')
+  const files = [forced('config/forced.toml', 'pack'), file('config/kept.toml', 'pack')]
+  await f.update(manifest('1', files))
+  // Same version: a mod rewriting its config on start, a player editing another one.
+  await writeFile(join(f.game, 'config/forced.toml'), 'rewritten by the mod')
+  await writeFile(join(f.game, 'config/kept.toml'), 'player edit')
+  await f.update(manifest('1', files))
+  assert.equal(await readFile(join(f.game, 'config/forced.toml'), 'utf8'), 'pack')
+  assert.equal(await readFile(join(f.game, 'config/kept.toml'), 'utf8'), 'player edit')
+  // A file the player had before the pack claimed the path is replaced as well.
+  await mkdir(join(f.game, 'kubejs'), { recursive: true })
+  await writeFile(join(f.game, 'kubejs/startup.js'), 'local')
+  f.bodies.set('kubejs/startup.js', 'pack script')
+  await f.update(manifest('2', [...files, forced('kubejs/startup.js', 'pack script')]))
+  assert.equal(await readFile(join(f.game, 'kubejs/startup.js'), 'utf8'), 'pack script')
+})
+
 test('rejects traversal, user data paths, Windows aliases, duplicates and file/directory conflicts', () => {
   for (const path of [
     '../evil',
