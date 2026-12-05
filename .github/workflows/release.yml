@@ -1,5 +1,6 @@
 # Every push and pull request to main or beta runs the full test suite.
-# A push to main publishes vX.Y.Z (X.Y.Z = "version" in package.json) once per version.
+# A push to main that changes the app publishes the next patch vX.Y.Z on its own (a minor or major
+# raised by hand in package.json wins). Docs, site, launcher-config or tests alone publish nothing.
 # A push to beta publishes vX.Y.Z-beta.N as a prerelease; only launchers on the Beta channel get it.
 # The rules live in scripts/release-plan.ts (tested in tests/release.test.ts).
 name: Testy i wydania
@@ -74,6 +75,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # Full history and tags: the plan diffs HEAD against the latest stable tag.
+          fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}

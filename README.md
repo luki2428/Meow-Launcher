@@ -45,7 +45,7 @@ Adres serwera, nazwę edycji, newsy, changelog i adres manifestu paczki launcher
 
 ## Wydania
 
-Push do `main` publikuje wersję stabilną, jeśli `version` w `package.json` nie była jeszcze wydana. Push do `beta` publikuje wersję testową dla osób z kanałem beta. Przed każdym wydaniem przechodzą wszystkie testy. Launcher pobiera aktualizacje z GitHub Releases, a strona pobierania z folderu [`site`](site) działa na GitHub Pages. Numeracja wersji, konfiguracja repozytorium i własna domena: [docs/launcher-updates.md](docs/launcher-updates.md).
+Push do `main`, który zmienia coś w aplikacji, publikuje kolejną wersję stabilną z numerem podbitym automatycznie (same zmiany w dokumentacji, stronie czy `launcher-config` nie tworzą wydania). Push do `beta` publikuje wersję testową dla osób z kanałem beta. Przed każdym wydaniem przechodzą wszystkie testy. Launcher pobiera aktualizacje z GitHub Releases, a strona pobierania z folderu [`site`](site) działa na GitHub Pages. Numeracja wersji, konfiguracja repozytorium i własna domena: [docs/launcher-updates.md](docs/launcher-updates.md).
 
 ## Praca nad kodem
 

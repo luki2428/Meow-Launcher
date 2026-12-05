@@ -1,11 +1,33 @@
 // Decides what a push to main or beta publishes. Pure logic, tested in tests/release.test.ts.
 // In CI: node scripts/release-plan.ts --github (reads env, writes $GITHUB_OUTPUT).
+import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
+
+/**
+ * Paths that never end up in the installed app. A push that touches only these (docs, the
+ * download page, the remote launcher config, tests, CI) does not publish a new version.
+ */
+export const NON_APP_PATHSPECS = [
+  ':(exclude)docs',
+  ':(exclude)site',
+  ':(exclude)launcher-config',
+  ':(exclude)tests',
+  ':(exclude)examples',
+  ':(exclude)scripts',
+  ':(exclude,glob)**/*.md',
+  ':(exclude,glob).*',
+  ':(exclude,glob).*/**',
+  ':(exclude)eslint.config.mjs',
+  ':(exclude)tsconfig.tests.json'
+]
 
 export interface ReleaseInput {
   /** Branch that was pushed. */
   ref: string
-  /** "version" from package.json: always a plain X.Y.Z. */
+  /**
+   * "version" from package.json: always a plain X.Y.Z. Raise it by hand only for a minor or major
+   * release; patch versions are picked automatically.
+   */
   version: string
   /** github.run_number; re-running a job keeps it, so a re-run never publishes twice. */
   runNumber: string
@@ -13,6 +35,8 @@ export interface ReleaseInput {
   latestStable: string | null
   /** Every tag that already exists in the repository. */
   tags: string[]
+  /** Whether anything that ships in the app changed since latestStable. */
+  appChanged: boolean
 }
 
 export type ReleasePlan =
@@ -31,6 +55,13 @@ function newer(a: [number, number, number], b: [number, number, number]): boolea
   return false
 }
 
+/** The first X.Y.(Z+n) after the given version whose tag is still free. */
+function nextPatch([major, minor, patch]: [number, number, number], tags: Set<string>): string {
+  let next = patch + 1
+  while (tags.has(`v${major}.${minor}.${next}`)) next++
+  return `${major}.${minor}.${next}`
+}
+
 export function planRelease(input: ReleaseInput): ReleasePlan {
   if (input.ref !== 'main' && input.ref !== 'beta')
     return { publish: false, reason: `Wydania powstają tylko z main i beta (jest: ${input.ref}).` }
@@ -46,41 +77,52 @@ export function planRelease(input: ReleaseInput): ReleasePlan {
     throw new Error(`Ostatnie stabilne wydanie ma nietypowy tag: ${input.latestStable}`)
   const tags = new Set(input.tags)
 
+  // A version raised by hand in package.json wins; otherwise the next free patch after the latest
+  // stable release. X.Y.Z-beta.N sorts below X.Y.Z, so a beta is always of a not yet released version.
+  const manual = (!stable || newer(version, stable)) && !tags.has(`v${input.version}`)
+  const base = manual ? input.version : nextPatch(stable ?? version, tags)
+
   if (input.ref === 'main') {
-    const tag = `v${input.version}`
-    if (tags.has(tag))
+    if (!manual && !input.appChanged)
       return {
         publish: false,
-        reason: `${tag} jest już wydana. Podbij "version" w package.json, żeby wydać nową wersję.`
+        reason: `Od ${input.latestStable} nie zmieniło się nic, co trafia do aplikacji (dokumentacja, strona, konfiguracja, testy). Wydanie pominięte.`
       }
-    if (stable && !newer(version, stable))
-      throw new Error(
-        `Wersja ${input.version} nie jest nowsza niż ostatnie wydanie ${input.latestStable}.`
-      )
-    return { publish: true, version: input.version, tag, prerelease: false }
+    return { publish: true, version: base, tag: `v${base}`, prerelease: false }
   }
 
-  // X.Y.Z-beta.N sorts below X.Y.Z, so a beta of an already released version would never reach anyone.
-  if (tags.has(`v${input.version}`) || (stable && !newer(version, stable)))
-    throw new Error(
-      `Beta musi mieć wersję nowszą niż ostatnie stabilne wydanie (${input.latestStable ?? `v${input.version}`}). Podbij "version" w package.json na branchu beta.`
-    )
-  const full = `${input.version}-beta.${input.runNumber}`
+  const full = `${base}-beta.${input.runNumber}`
   const tag = `v${full}`
   if (tags.has(tag))
     return { publish: false, reason: `${tag} jest już wydana (ponowne uruchomienie).` }
   return { publish: true, version: full, tag, prerelease: true }
 }
 
+/** git diff against the latest stable tag, ignoring NON_APP_PATHSPECS. Needs full history in CI. */
+function appChangedSince(tag: string | null): boolean {
+  if (!tag) return true
+  try {
+    execFileSync('git', ['diff', '--quiet', tag, 'HEAD', '--', '.', ...NON_APP_PATHSPECS], {
+      stdio: 'ignore'
+    })
+    return false
+  } catch (error) {
+    if ((error as { status?: number }).status === 1) return true
+    throw new Error(`Nie udało się porównać zmian z ${tag} (brak tagu albo historii w checkout).`)
+  }
+}
+
 function github(): void {
   const env = process.env
   try {
+    const latestStable = env.LATEST_STABLE?.trim() || null
     const plan = planRelease({
       ref: env.REF_NAME ?? '',
       version: JSON.parse(readFileSync('package.json', 'utf8')).version,
       runNumber: env.RUN_NUMBER ?? '',
-      latestStable: env.LATEST_STABLE?.trim() || null,
-      tags: (env.TAGS ?? '').split(/\s+/).filter(Boolean)
+      latestStable,
+      tags: (env.TAGS ?? '').split(/\s+/).filter(Boolean),
+      appChanged: appChangedSince(latestStable)
     })
     const lines = plan.publish
       ? [

@@ -56,24 +56,29 @@ Nie ustawiaj `publish.channel`: trafiłby do `app-update.yml` w aplikacji i zeps
 
 ### Numer wersji
 
-`version` w `package.json` to **następna** wersja, zawsze w postaci `X.Y.Z` (bez `-beta`).
-Reguły są w [`scripts/release-plan.ts`](../scripts/release-plan.ts) i mają testy w `tests/release.test.ts`.
+Wersja podbija się sama. Reguły są w [`scripts/release-plan.ts`](../scripts/release-plan.ts) i mają
+testy w `tests/release.test.ts`.
 
-- **main** wydaje `vX.Y.Z`, jeśli takiego tagu jeszcze nie ma. Wersja musi być wyższa niż ostatnie
-  stabilne wydanie. Gdy już jest wydana, push tylko uruchamia testy (z informacją w podsumowaniu).
-- **beta** wydaje `vX.Y.Z-beta.N`. Wersja musi być wyższa niż ostatnie stabilne wydanie, bo
-  `1.1.0-beta.5` jest według semver _niższa_ niż `1.1.0` i nikt by jej nie dostał. W takiej sytuacji
-  workflow kończy się błędem „Podbij version”.
+- **main**: push, który zmienia coś w aplikacji, wydaje kolejną wersję poprawkową po ostatnim
+  stabilnym wydaniu (po `v1.0.0` powstaje `v1.0.1`). Numer trafia do instalatora przy budowaniu
+  (`-c.extraMetadata.version`), więc `package.json` w repo się nie zmienia.
+- Zmiany tylko w `docs/`, `site/`, `launcher-config/`, `tests/`, `examples/`, `scripts/`, plikach
+  `*.md` i plikach z kropką (np. `.github/`) nie tworzą wydania: push tylko uruchamia testy.
+  Lista jest w `NON_APP_PATHSPECS`.
+- **Większa wersja**: podbij `version` w `package.json` ręcznie, np. na `1.1.0` albo `2.0.0`. Gdy jest
+  wyższa niż ostatnie wydanie, wychodzi dokładnie ona (nawet bez zmian w aplikacji), a kolejne pushe
+  znów podbijają same: `1.1.1`, `1.1.2`...
+- **beta** wydaje `X.Y.Z-beta.N`, gdzie `X.Y.Z` to wersja z `package.json`, jeśli jest wyższa niż
+  ostatnie stabilne wydanie, a w przeciwnym razie kolejna wersja poprawkowa. Beta zawsze dotyczy
+  jeszcze niewydanej wersji, bo `1.1.0-beta.5` jest według semver _niższa_ niż `1.1.0`.
 - Ponowne uruchomienie tego samego joba nie publikuje drugi raz.
 
 ### Typowy cykl
 
-1. Na `beta` ustaw `version` na `1.1.0`. Każdy push to `1.1.0-beta.N` dla testerów.
-2. Gdy wersja jest gotowa, zmerguj `beta` do `main`: powstaje `v1.1.0` dla wszystkich
+1. Na `main` każdy push ze zmianą w aplikacji to nowa wersja poprawkowa dla wszystkich.
+2. Większa zmiana: na `beta` ustaw `version` na `1.1.0`. Każdy push to `1.1.0-beta.N` dla testerów.
+3. Gdy wersja jest gotowa, zmerguj `beta` do `main`: powstaje `v1.1.0` dla wszystkich
    (testerzy też ją dostaną, bo `1.1.0` > `1.1.0-beta.N`).
-3. Na `beta` podbij `version` na `1.2.0`, zanim wypchniesz kolejną betę.
-
-Poprawka tylko dla stabilnej: na `main` podbij np. `1.0.1` i wypchnij.
 
 ### Jednorazowa konfiguracja
 

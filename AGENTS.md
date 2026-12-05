@@ -480,8 +480,11 @@ GitHub może służyć do przechowywania:
 - release'ów launchera.
 
 Wydania launchera tworzy GitHub Actions (`.github/workflows/release.yml`): push do `main` publikuje
-stabilne `vX.Y.Z`, push do `beta` prerelease `vX.Y.Z-beta.N`. `version` w `package.json` to zawsze
-następna wersja `X.Y.Z`; reguły są w `scripts/release-plan.ts` (z testami). Launcher ma kanał
+stabilne `vX.Y.Z`, push do `beta` prerelease `vX.Y.Z-beta.N`. Każda zmiana w aplikacji wypchnięta na
+`main` dostaje nową wersję automatycznie (kolejny patch po ostatnim wydaniu), więc nie podbijaj
+`version` w `package.json` przy zwykłych zmianach; podbijaj ją ręcznie tylko dla wersji minor/major.
+Zmiany wyłącznie w dokumentacji, `site/`, `launcher-config/` i testach nie tworzą wydania
+(`NON_APP_PATHSPECS`). Reguły są w `scripts/release-plan.ts` (z testami). Launcher ma kanał
 Stabilny/Beta (`updateChannel`), nigdy nie ustawia `autoUpdater.channel` i nie pozwala na downgrade.
 Szczegóły: `docs/launcher-updates.md`.
 
