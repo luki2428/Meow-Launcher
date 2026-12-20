@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { lstat, readFile, rename, writeFile } from 'node:fs/promises'
+import { lstat, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { InstanceService } from '../minecraft/InstanceService'
 import { inside } from '../shared/validation'
@@ -38,6 +38,47 @@ export class ModpackStore {
       return { sha256: sha256.digest('hex'), sha512: sha512.digest('hex') }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw error
+    }
+  }
+
+  /**
+   * Copies a local file into staging and checks it like a download: the copy must have the
+   * expected SHA-256 (and size), otherwise it is removed and the update stops.
+   */
+  async copyVerified(
+    source: string,
+    destination: string,
+    sha256: string,
+    size: number | undefined
+  ): Promise<Digests> {
+    await this.checked(source)
+    await this.checked(destination)
+    const temporary = await this.checked(destination + '.tmp')
+    try {
+      const digests = { sha256: createHash('sha256'), sha512: createHash('sha512') }
+      let received = 0
+      const file = await open(temporary, 'w')
+      try {
+        for await (const chunk of createReadStream(source) as AsyncIterable<Buffer>) {
+          received += chunk.length
+          digests.sha256.update(chunk)
+          digests.sha512.update(chunk)
+          await file.writeFile(chunk)
+        }
+      } finally {
+        await file.close()
+      }
+      const result = { sha256: digests.sha256.digest('hex'), sha512: digests.sha512.digest('hex') }
+      if (result.sha256 !== sha256 || (size !== undefined && received !== size))
+        throw new LauncherError(
+          'CHECKSUM_MISMATCH',
+          'Plik z overrides/ zmienił się podczas przygotowania gry. Kliknij GRAJ ponownie.'
+        )
+      await rename(temporary, destination)
+      return result
+    } catch (error) {
+      await rm(temporary, { force: true })
       throw error
     }
   }

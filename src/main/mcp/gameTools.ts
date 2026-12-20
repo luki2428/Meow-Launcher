@@ -190,9 +190,13 @@ export function registerGameTools(tool: DefineTool, game: GameControl, logs: Gam
   )
   tool(
     'read_game_log',
-    'Czyta końcówkę logs/latest.log gry testowej. level "error" lub "warn" zostawia linie tego poziomu razem ze stack trace. Dane konta są usuwane z logu.',
+    'Czyta końcówkę logu gry testowej: logs/latest.log albo logów KubeJS (startup: rejestracja itemów i bloków, server: receptury i tagi po otwarciu świata, client: tooltipy i JEI). level "error" lub "warn" zostawia linie tego poziomu razem ze stack trace. Dane konta są usuwane z logu.',
     z
       .object({
+        file: z
+          .enum(['latest', 'kubejs_startup', 'kubejs_server', 'kubejs_client'])
+          .default('latest')
+          .describe('Który log: latest albo jeden z logów KubeJS'),
         lines: z
           .number()
           .int()

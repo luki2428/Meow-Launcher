@@ -53,6 +53,13 @@ export function toolRegistrar(
               'Tryb twórcy paczki jest wyłączony. Włącz go w launcherze.'
             )
           const data = await action(args as z.infer<typeof input>)
+          if (isImage(data))
+            return {
+              content: [
+                { type: 'text', text: JSON.stringify(data.data) },
+                { type: 'image', data: data.png.toString('base64'), mimeType: 'image/png' }
+              ]
+            }
           return text(typeof data === 'string' ? data : JSON.stringify(data))
         } catch (error) {
           return text(describe(name, error), true)
@@ -61,6 +68,22 @@ export function toolRegistrar(
     )
   }
 }
+
+const IMAGE = Symbol('image')
+
+/** A tool result with a PNG for the model to look at, e.g. a drawn texture. */
+export interface ImageReply {
+  readonly [IMAGE]: true
+  readonly data: object
+  readonly png: Buffer
+}
+
+export function withImage(data: object, png: Buffer): ImageReply {
+  return { [IMAGE]: true, data, png }
+}
+
+const isImage = (value: unknown): value is ImageReply =>
+  typeof value === 'object' && value !== null && IMAGE in value
 
 function text(value: string, isError = false): CallToolResult {
   return { content: [{ type: 'text', text: value }], ...(isError ? { isError } : {}) }

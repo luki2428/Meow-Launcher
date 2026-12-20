@@ -1,4 +1,5 @@
-import { app, safeStorage } from 'electron'
+import { join } from 'node:path'
+import { app, safeStorage, shell } from 'electron'
 import Store from 'electron-store'
 import { autoUpdater } from 'electron-updater'
 import { z } from 'zod'
@@ -19,13 +20,23 @@ import { MinecraftService } from '../minecraft/MinecraftService'
 import { DeveloperPackService } from './DeveloperPackService'
 import { ModpackService } from '../modpack/ModpackService'
 import { ModrinthService } from '../modpack/ModrinthService'
+import { PackIndexService } from '../modpack/PackIndexService'
+import { PackRepoService } from '../modpack/PackRepoService'
 import { PackStudioService } from '../modpack/PackStudioService'
+import { ReferencePackService } from '../modpack/ReferencePackService'
+import { ServerPackService } from '../modpack/ServerPackService'
+import { downloadVerified } from '../shared/network'
 import { UserModsService } from '../modpack/UserModsService'
 import { McpServerService } from '../mcp/McpServerService'
 import { McpTokenStore } from '../mcp/McpTokenStore'
-import { GameLogService } from '../minecraft/GameLogService'
+import { GameLogService, gameFiles } from '../minecraft/GameLogService'
+import { GitHubClient } from '../github/GitHubClient'
+import { GitHubTokenStore } from '../github/GitHubTokenStore'
 import { createGameControl } from '../mcp/gameTools'
 import { INSTRUCTIONS, registerLauncherTools } from '../mcp/launcherTools'
+import { PREPARING_STATES } from '../../shared/game'
+import { LauncherError } from '../shared/LauncherError'
+import { PACK_HOSTS } from './CommunityService'
 
 const DEFAULT_COMMUNITY_URL =
   'https://raw.githubusercontent.com/luki2428/Meow-Launcher/main/launcher-config'
@@ -50,7 +61,8 @@ export function createLauncher(): LauncherService {
   const clientId =
     process.env.MICROSOFT_CLIENT_ID || import.meta.env.MAIN_VITE_MICROSOFT_CLIENT_ID || ''
   const auth = new AuthService(accounts, new MicrosoftAuthService(accounts, clientId))
-  const developer = new DeveloperPackService(settings)
+  // Files the assistant deletes from the pack go to the system trash, not straight away.
+  const developer = new DeveloperPackService(settings, (path) => shell.trashItem(path))
   const instances = new InstanceService(
     () => settings.getSettings().installationDirectory,
     developer
@@ -81,10 +93,55 @@ export function createLauncher(): LauncherService {
     () => minecraft.busy,
     () => settings.getSettings().updateChannel
   )
-  const studio = new PackStudioService(
+  const modrinth = new ModrinthService(`MeowLauncher/${app.getVersion()} (pack-studio)`)
+  const studio = new PackStudioService(developer, modrinth)
+  const references = new ReferencePackService(developer.workspace, developer, modrinth)
+  const secrets = new Store<{ mcpToken: string | null; githubToken: string | null }>({
+    cwd: directory,
+    name: 'developer-secrets',
+    defaults: { mcpToken: null, githubToken: null }
+  })
+  const githubTokens = new GitHubTokenStore(secrets, safeStorage)
+  const repo = new PackRepoService({
     developer,
-    new ModrinthService(`MeowLauncher/${app.getVersion()} (pack-studio)`)
-  )
+    workspace: developer.workspace,
+    studio,
+    github: new GitHubClient(() => githubTokens.get(), `MeowLauncher/${app.getVersion()}`),
+    tokens: githubTokens
+  })
+  const serverPack = new ServerPackService({
+    developer,
+    workspace: developer.workspace,
+    modpack,
+    modrinth,
+    studio,
+    gameDirectory: () => instances.game('main'),
+    assertNoLinks: (path) => instances.assertNoLinks(path),
+    download: async (file, destination) => {
+      if (!file.url)
+        throw new LauncherError('SERVER_PACK_SOURCE', `Plik ${file.path} nie ma adresu pobierania.`)
+      await downloadVerified(
+        file.url,
+        PACK_HOSTS,
+        destination,
+        { sha256: file.sha256, sha512: file.sha512 },
+        file.size,
+        () => {}
+      )
+    },
+    sync: async () => {
+      const status = await repo.status()
+      if (!status.base) return null
+      return {
+        repo: status.repo,
+        branch: status.branch,
+        commit: status.base.commit,
+        matches: status.local.added + status.local.modified + status.local.removed === 0
+      }
+    },
+    preparing: () => PREPARING_STATES.includes(minecraft.getState().state),
+    launcherVersion: app.getVersion()
+  })
   // The tools act only while developer mode is on, and the mode cannot change while the game is
   // busy, so the instance is always the developer one.
   const game = createGameControl(minecraft, () => launcher)
@@ -94,22 +151,39 @@ export function createLauncher(): LauncherService {
   })
   const mcp = new McpServerService({
     version: app.getVersion(),
-    tokens: new McpTokenStore(
-      new Store<{ mcpToken: string | null }>({
-        cwd: directory,
-        name: 'developer-secrets',
-        defaults: { mcpToken: null }
-      }),
-      safeStorage
-    ),
+    tokens: new McpTokenStore(secrets, safeStorage),
     allowed: () => developer.enabled,
     instructions: INSTRUCTIONS,
     register: (server, onCall) =>
       registerLauncherTools(server, onCall, {
         allowed: () => developer.enabled,
         studio,
+        workspace: developer.workspace,
+        index: new PackIndexService({
+          gameDirectory: () => instances.game('main'),
+          overrideMods: () => join(developer.workspace.overridesDirectory, 'mods'),
+          minecraft: () => developer.read().minecraft,
+          neoforge: () => {
+            const loader = developer.read().loader
+            return loader.type === 'neoforge' ? loader.version : null
+          },
+          manifestMods: () =>
+            developer
+              .read()
+              .files.filter((file) => /^mods\/[^/]+\.jar$/i.test(file.path))
+              .map((file) => file.path.slice('mods/'.length)),
+          assertNoLinks: (path) => instances.assertNoLinks(path)
+        }),
+        references,
         game,
-        logs
+        logs,
+        gameFiles: gameFiles({
+          gameDirectory: () => instances.game('main'),
+          assertNoLinks: (path) => instances.assertNoLinks(path)
+        }),
+        changes: () => repo.changes(),
+        serverPack: () => serverPack.plan(),
+        preparing: () => PREPARING_STATES.includes(minecraft.getState().state)
       })
   })
   const launcher = new LauncherService({
@@ -124,6 +198,8 @@ export function createLauncher(): LauncherService {
     community,
     updates,
     studio,
+    repo,
+    serverPack,
     mcp,
     microsoftAvailable:
       z.uuid().safeParse(clientId).success &&

@@ -5,6 +5,16 @@ import type { CommunityContent, EditionInfo, ServerStatus } from '../../shared/c
 import { PREPARING_STATES, type GameSnapshot, type GameState } from '../../shared/game'
 import type { LauncherState, OptionalModGroup, PackCheck, PackInfo } from '../../shared/state'
 import type { McpClient } from '../../shared/mcp'
+import type {
+  PackRepoStatus,
+  PromoteReport,
+  PublishPlan,
+  PublishResult,
+  PullResult,
+  ServerPackPlan,
+  ServerPackResult,
+  WorkspaceInfo
+} from '../../shared/developer'
 import type { GamePreferences, LauncherAccount, LauncherSettings } from '../../shared/types'
 import type { AuthService } from '../auth/AuthService'
 import { unwrap } from '../auth/AccountStore'
@@ -12,6 +22,8 @@ import type { McpServerService } from '../mcp/McpServerService'
 import type { InstanceService } from '../minecraft/InstanceService'
 import type { MinecraftService } from '../minecraft/MinecraftService'
 import type { AnyPackSource, ModpackService } from '../modpack/ModpackService'
+import type { PackRepoService } from '../modpack/PackRepoService'
+import type { ServerPackService } from '../modpack/ServerPackService'
 import type { PackStudioService } from '../modpack/PackStudioService'
 import type { UserModsService } from '../modpack/UserModsService'
 import { LauncherError, safeError } from '../shared/LauncherError'
@@ -40,6 +52,10 @@ export interface LauncherDependencies {
   updates: UpdateService
   /** AI pack authoring: edits the local pack and serves it over MCP. */
   studio: PackStudioService
+  /** Pulls the pack repository into the workspace and publishes it back. */
+  repo: PackRepoService
+  /** Builds the multiplayer server's pack from the client one. */
+  serverPack: ServerPackService
   mcp: McpServerService
   microsoftAvailable: boolean
   serverStatus?: ServerStatusService
@@ -412,6 +428,73 @@ export class LauncherService {
     this.assertIdle('Zamknij grę i poczekaj na zakończenie instalacji przed zmianą paczki.')
     this.developer.generate(options)
     return this.setDeveloperMode(true)
+  }
+
+  // Pack workspace and repository (developer mode) -------------------------------
+
+  private assertDeveloper(): void {
+    if (!this.developer.enabled)
+      throw new LauncherError('DEVELOPER_ONLY', 'Najpierw włącz tryb twórcy paczki.')
+  }
+
+  workspaceInfo(): Promise<WorkspaceInfo> {
+    return this.developer.workspace.info()
+  }
+
+  /** Turns overrides/mods JARs that Modrinth has byte for byte into manifest entries. */
+  promoteOverrideMods(): Promise<PromoteReport> {
+    this.assertDeveloper()
+    this.assertNotPreparing('Poczekaj na zakończenie przygotowania gry.')
+    return this.deps.studio.promoteOverrideMods()
+  }
+
+  repoStatus(): Promise<PackRepoStatus> {
+    return this.deps.repo.status()
+  }
+
+  configureRepo(input: { repo: string; branch: string }): Promise<PackRepoStatus> {
+    return this.deps.repo.setRepo(input)
+  }
+
+  setGitHubToken(token: string): Promise<PackRepoStatus> {
+    return this.deps.repo.setToken(token)
+  }
+
+  clearGitHubToken(): Promise<PackRepoStatus> {
+    return this.deps.repo.clearToken()
+  }
+
+  pullPack(force: boolean): Promise<PullResult> {
+    this.assertDeveloper()
+    this.assertNotPreparing('Poczekaj na zakończenie przygotowania gry.')
+    return this.deps.repo.pull(force)
+  }
+
+  preparePublish(): Promise<PublishPlan> {
+    this.assertDeveloper()
+    return this.deps.repo.prepare()
+  }
+
+  publishPack(input: { version: string; head: string; local: string }): Promise<PublishResult> {
+    this.assertDeveloper()
+    return this.deps.repo.publish(input)
+  }
+
+  serverPackPlan(): Promise<ServerPackPlan> {
+    return this.deps.serverPack.plan()
+  }
+
+  buildServerPack(): Promise<ServerPackResult> {
+    return this.deps.serverPack.build()
+  }
+
+  /** GitHub page to open: built here from the validated repository, never from the renderer. */
+  async repoUrl(target: 'repo' | 'actions' | 'commit' | 'token'): Promise<string> {
+    if (target === 'token') return 'https://github.com/settings/personal-access-tokens/new'
+    const { repo, commit } = await this.deps.repo.target()
+    if (target === 'actions') return `https://github.com/${repo}/actions`
+    if (target === 'commit' && commit) return `https://github.com/${repo}/commit/${commit}`
+    return `https://github.com/${repo}`
   }
 
   startMcp(): Promise<void> {

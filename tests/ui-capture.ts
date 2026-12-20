@@ -48,6 +48,12 @@ const SHOTS: Shot[] = [
     keydown: { code: 'KeyM', ctrlKey: true, shiftKey: true }
   },
   {
+    name: 'settings-publish',
+    scenario: 'ready',
+    keydown: { code: 'KeyM', ctrlKey: true, shiftKey: true },
+    click: 'button[data-section="publish"]'
+  },
+  {
     name: 'settings-mcp',
     scenario: 'ready',
     keydown: { code: 'KeyM', ctrlKey: true, shiftKey: true },

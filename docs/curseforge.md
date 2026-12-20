@@ -15,6 +15,9 @@ SHA-256 zatwierdzonego pliku. Przykładowy wpis (zastąp identyfikatory i sumę)
 
 `size` jest opcjonalne. Zależności moda muszą mieć własne wpisy w manifeście.
 Nie jest to import ZIP-a modpacka CurseForge ani przeglądarka katalogu modów.
+Paczkę zbudowaną w CurseForge przeniesiesz w trybie twórcy bez klucza API:
+mody dostępne na Modrinth trafiają do manifestu, a reszta do `overrides/`
+([opis](publikacja-paczki.md#mody-z-paczki-curseforge)).
 
 Proces główny odczytuje `CURSEFORGE_API_KEY` ze środowiska uruchomieniowego.
 Uzyskaj własny klucz dla launchera zgodnie z

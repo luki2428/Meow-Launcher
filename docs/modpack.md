@@ -2,7 +2,7 @@
 
 ## Repozytorium paczki
 
-Paczka serwera ma własne repozytorium: [luki2428/meow-pack](https://github.com/luki2428/meow-pack). Trzyma `manifest.json` i pliki konfiguracji (`overrides/`). Po wypchnięciu na `main` workflow sprawdza paczkę według zasad launchera, pobiera każdy plik, porównuje sumy kontrolne i publikuje wydanie `vX.Y.Z` z gotowym manifestem. Nową wersję przygotowujesz w trybie twórcy (Ctrl+Shift+M, [opis](mcp.md)), a potem kopiujesz `developer/manifest.json` do tego repozytorium i podbijasz `version`. Szczegóły w README repozytorium.
+Paczka serwera ma własne repozytorium: [luki2428/meow-pack](https://github.com/luki2428/meow-pack). Trzyma `manifest.json` i pliki konfiguracji (`overrides/`). Po wypchnięciu na `main` workflow sprawdza paczkę według zasad launchera, pobiera każdy plik, porównuje sumy kontrolne i publikuje wydanie `vX.Y.Z` z gotowym manifestem. Nową wersję przygotowujesz w trybie twórcy (Ctrl+Shift+M): folder `developer/` ma układ tego repozytorium, gra testowa instaluje go tak jak opublikowaną paczkę, a **Ustawienia → Publikacja paczki** pobiera repozytorium i wypycha nową wersję tokenem GitHub ([opis](publikacja-paczki.md), asystent AI: [mcp.md](mcp.md)). Szczegóły w README repozytorium.
 
 Po pierwszym wydaniu ustaw w `launcher-config/config.json` adres `https://github.com/luki2428/meow-pack/releases/latest/download/manifest.json`.
 
