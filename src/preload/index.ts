@@ -45,7 +45,32 @@ const launcher: LauncherAPI = {
     info: () => ipcRenderer.invoke(IPC.developerInfo),
     generate: (options) => ipcRenderer.invoke(IPC.developerGenerate, options),
     setEnabled: (enabled) => ipcRenderer.invoke(IPC.developerSetEnabled, enabled),
-    openDirectory: () => ipcRenderer.invoke(IPC.developerOpenDirectory)
+    openDirectory: () => ipcRenderer.invoke(IPC.developerOpenDirectory),
+    workspace: () => ipcRenderer.invoke(IPC.developerWorkspace),
+    promoteMods: () => ipcRenderer.invoke(IPC.developerPromoteMods),
+    openOverrides: () => ipcRenderer.invoke(IPC.developerOpenOverrides),
+    openReferences: () => ipcRenderer.invoke(IPC.developerOpenReferences)
+  },
+  repo: {
+    status: () => ipcRenderer.invoke(IPC.repoStatus),
+    configure: (input) =>
+      ipcRenderer.invoke(IPC.repoConfigure, { repo: input.repo, branch: input.branch }),
+    setToken: (token) => ipcRenderer.invoke(IPC.repoSetToken, token),
+    clearToken: () => ipcRenderer.invoke(IPC.repoClearToken),
+    pull: (force) => ipcRenderer.invoke(IPC.repoPull, force === true),
+    prepare: () => ipcRenderer.invoke(IPC.repoPrepare),
+    publish: (input) =>
+      ipcRenderer.invoke(IPC.repoPublish, {
+        version: input.version,
+        head: input.head,
+        local: input.local
+      }),
+    open: (target) => ipcRenderer.invoke(IPC.repoOpen, target)
+  },
+  serverPack: {
+    plan: () => ipcRenderer.invoke(IPC.serverPackPlan),
+    build: () => ipcRenderer.invoke(IPC.serverPackBuild),
+    open: () => ipcRenderer.invoke(IPC.serverPackOpen)
   },
   mcp: {
     start: () => ipcRenderer.invoke(IPC.mcpStart),

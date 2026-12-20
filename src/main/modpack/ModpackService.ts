@@ -19,6 +19,7 @@ import {
 } from './manifest'
 import { ModpackStore } from './ModpackStore'
 import { CurseForgeService } from './CurseForgeService'
+import type { LocalFile } from './PackWorkspace'
 
 type Report = (progress: LauncherProgress) => void
 export type PackSource = NonNullable<InstanceConfig['modpack']>
@@ -26,6 +27,13 @@ export type PackSource = NonNullable<InstanceConfig['modpack']>
 export interface LocalPackSource {
   readonly allowedHosts: readonly string[]
   read(): PackManifest
+  /**
+   * Files of the workspace's overrides/, installed next to the manifest files. They are copied
+   * from disk and verified like downloads; a remote source never has them.
+   */
+  local?(): Promise<LocalFile[]>
+  /** Where on disk the local file with this pack path is. */
+  localPath?(path: string): string
 }
 export type AnyPackSource = PackSource | LocalPackSource
 const isLocal = (source: AnyPackSource): source is LocalPackSource => 'read' in source
@@ -111,7 +119,30 @@ export class ModpackService {
           )
         }
       }
-      return manifest
+      const local = (await source.local?.()) ?? []
+      if (local.length === 0) return manifest
+      const taken = new Set(manifest.files.map(key))
+      for (const file of local) {
+        if (taken.has(key(file)))
+          throw new LauncherError(
+            'LOCAL_PACK_INVALID',
+            `Plik ${file.path} jest jednocześnie w manifeście i w overrides/. Zostaw jedną kopię.`
+          )
+        taken.add(key(file))
+      }
+      // Entries without url or curseforge exist only here: a parsed manifest must name one.
+      return {
+        ...manifest,
+        files: [
+          ...manifest.files,
+          ...local.map((file) => ({
+            path: file.path,
+            sha256: file.sha256,
+            size: file.size,
+            ...(file.overwrite ? { overwrite: true } : {})
+          }))
+        ]
+      }
     }
     try {
       const manifest = manifestSchema.parse(
@@ -268,6 +299,27 @@ export class ModpackService {
         const path = await this.store.checked(join(staging, `${index}.download`))
         await this.store.checked(path + '.tmp')
         staged.push({ file, path })
+        if (!file.url && !file.curseforge) {
+          // Only a local source produces such entries (its overrides/); copy and verify.
+          const from = isLocal(source) ? source.localPath?.(file.path) : undefined
+          if (!from || !file.sha256)
+            throw new LauncherError('MODPACK_UPDATE_FAILED', `Brak źródła pliku ${file.path}.`)
+          log.info('Modpack: copying', file.path)
+          report({
+            stage: 'downloading',
+            message: `Kopiowanie ${file.path}`,
+            currentFile: file.path,
+            progress: Math.floor((done / queue.length) * 100),
+            filesDone: done,
+            filesTotal: queue.length
+          })
+          entries[slot] = record(
+            file,
+            await this.store.copyVerified(from, path, file.sha256, file.size)
+          )
+          bytesDone += file.size ?? 0
+          continue
+        }
         log.info('Modpack: downloading', file.path)
         const origin = file.curseforge
           ? await new CurseForgeService().resolve(file.curseforge, signal)

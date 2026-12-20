@@ -42,11 +42,13 @@ src/
 │   ├── auth/              # konta, Microsoft, szyfrowany cache sesji
 │   ├── java/              # wykrywanie i instalacja runtime Temurin
 │   ├── minecraft/         # instancja, instalacja, adapter XMCL, proces gry
-│   ├── modpack/           # manifest, synchronizacja, własne mody, Modrinth
+│   ├── modpack/           # manifest, synchronizacja, własne mody, Modrinth, folder paczki, paczki wzorcowe,
+│   │                      # indeks itemów/receptur/tagów, tekstury PNG, paczka serwera
+│   ├── github/            # klient API GitHub i zaszyfrowany token (publikacja paczki)
 │   ├── mcp/               # lokalny serwer MCP dla twórcy paczki (Claude Code, Codex)
 │   ├── services/          # LauncherService (kontroler), ustawienia, treści, aktualizacje
 │   ├── ipc/               # registerIpc: walidacja nadawcy + zod na każdym kanale
-│   └── shared/            # LauncherError, walidacja, sieć
+│   └── shared/            # LauncherError, walidacja, sieć, odczyt i zapis ZIP
 ├── preload/               # contextBridge → window.launcher
 ├── renderer/src/          # React: screens, components, lib (dok, formatowanie), mock (podgląd)
 └── shared/                # typy i kontrakty IPC wspólne dla procesów
@@ -90,7 +92,7 @@ Znalazłeś problem z bezpieczeństwem? Zgłoś go prywatnie przez [GitHub Secur
 
 Sekcja pojawia się w ustawieniach po **Ctrl+Shift+M**. **Ustawienia → Dla twórcy paczki → Generuj i włącz** tworzy lokalny manifest (NeoForge `21.1.172` lub Vanilla, Minecraft 1.21.1) i przełącza launcher na osobną instancję `instances/developer/`. Główna instancja zostaje nietknięta. Ponowne generowanie zmienia tylko loader; mody z manifestu zostają.
 
-Lokalny manifest ma format zwykłego manifestu paczki, ale pliki mogą pochodzić tylko z hostów paczki (GitHub, Modrinth). **GRAJ** instaluje je tak samo jak paczkę z GitHuba: pliki tymczasowe, SHA-256 / SHA-512, usuwanie plików, które zniknęły z manifestu. Mody dodasz ręcznie albo przez asystenta AI, który może też uruchomić grę testową i przeczytać jej logi ([mcp.md](mcp.md)).
+Lokalny manifest ma format zwykłego manifestu paczki, ale pliki mogą pochodzić tylko z hostów paczki (GitHub, Modrinth). Obok niego leży `overrides/` (konfiguracje, KubeJS, mody spoza Modrinth), tak jak w repozytorium paczki. **GRAJ** instaluje jedno i drugie tak samo jak paczkę z GitHuba: pliki tymczasowe, SHA-256 / SHA-512, usuwanie plików, które zniknęły z paczki; pliki z `overrides/` są kopiowane z dysku i sprawdzane jak pobrania. Mody dodasz ręcznie albo przez asystenta AI, który może też uruchomić grę testową i przeczytać jej logi ([mcp.md](mcp.md)). Gotową paczkę publikuje się z launchera do repozytorium na GitHubie ([publikacja-paczki.md](publikacja-paczki.md)).
 
 Przykładowy manifest: [`examples/local-neoforge.manifest.json`](../examples/local-neoforge.manifest.json). Pierwsze uruchomienie nadal pobiera Minecrafta, loader i Javę z zaufanych źródeł.
 

@@ -42,6 +42,7 @@ Adres serwera, nazwę edycji, newsy, changelog i adres manifestu paczki launcher
 - [luki2428/meow-pack](https://github.com/luki2428/meow-pack): repozytorium paczki z automatycznymi wydaniami
 - [docs/curseforge.md](docs/curseforge.md): pliki z CurseForge
 - [docs/mcp.md](docs/mcp.md): budowanie i testowanie paczki z Claude Code albo Codex (dla twórcy paczki)
+- [docs/publikacja-paczki.md](docs/publikacja-paczki.md): folder paczki, mody z CurseForge, publikacja na GitHubie i paczki wzorcowe
 
 ## Wydania
 

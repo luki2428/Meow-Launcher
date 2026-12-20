@@ -1,7 +1,8 @@
 import { createContext, useContext } from 'react'
 
 export type Screen = 'home' | 'pack' | 'news' | 'settings'
-export type SettingsSection = 'general' | 'accounts' | 'updates' | 'developer' | 'mcp' | 'about'
+export type SettingsSection =
+  'general' | 'accounts' | 'updates' | 'developer' | 'publish' | 'mcp' | 'about'
 
 export interface AppActions {
   screen: Screen

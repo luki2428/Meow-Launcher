@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import type { KeptMod, PromotedMod, PromoteReport } from '../../shared/developer'
 import { LauncherError } from '../shared/LauncherError'
 import { optionalIdSchema, versionSchema } from '../shared/validation'
 import { packPathSchema, type ManifestFile, type PackManifest } from './manifest'
@@ -13,15 +14,18 @@ import {
   type ModrinthVersion
 } from './ModrinthService'
 import { neoForgeVersionSchema } from '../services/DeveloperPackService'
+import { fileDigest, jarSummary, type PackWorkspace } from './PackWorkspace'
 
 interface Developer {
   readonly manifestPath: string
+  readonly workspace: Pick<PackWorkspace, 'jars' | 'scan' | 'discard'>
   read(): PackManifest
   write(manifest: unknown): PackManifest
 }
+
 type Modrinth = Pick<
   ModrinthService,
-  'search' | 'project' | 'projects' | 'versions' | 'version' | 'versionsById'
+  'search' | 'project' | 'projects' | 'versions' | 'version' | 'versionsById' | 'versionsByHash'
 >
 
 const CDN = /^https:\/\/cdn\.modrinth\.com\/data\/([A-Za-z0-9]{8})\/versions\/([A-Za-z0-9]{8})\//
@@ -63,9 +67,11 @@ export interface PackProblem {
 }
 
 /**
- * Edits the developer's local pack. Mods come from Modrinth only: the launcher resolves the
- * download address, size and SHA-512 itself, so an AI client never supplies URLs or digests.
- * Edits run one at a time, so parallel tool calls cannot lose each other's changes.
+ * Edits the developer's local pack. Manifest mods come from Modrinth only: the launcher resolves
+ * the download address, size and SHA-512 itself, so an AI client never supplies URLs or digests.
+ * Mods that are not on Modrinth live as JARs in the workspace's overrides/mods, placed there by
+ * the developer, never by the assistant. Edits run one at a time, so parallel tool calls cannot
+ * lose each other's changes.
  */
 export class PackStudioService {
   /** 'changed' after every saved edit of the manifest. */
@@ -77,10 +83,16 @@ export class PackStudioService {
     private readonly modrinth: Modrinth
   ) {}
 
-  private exclusive<T>(action: () => Promise<T>): Promise<T> {
+  /** Runs one edit of the pack at a time: tools, conversion, pull and publish alike. */
+  exclusive<T>(action: () => Promise<T>): Promise<T> {
     const run = this.queue.then(action, action)
     this.queue = run.catch(() => undefined)
     return run
+  }
+
+  /** Lets the UI refresh after an edit made outside the tools (pull from GitHub). */
+  notifyChanged(): void {
+    this.events.emit('changed')
   }
 
   private save(manifest: PackManifest): void {
@@ -142,7 +154,19 @@ export class PackStudioService {
           ...(file.size !== undefined ? { size: file.size } : {}),
           ...(file.optional ? { optional: file.optional } : {})
         }
-      })
+      }),
+      overrides: await this.overrides()
+    }
+  }
+
+  /** What overrides/ adds to the pack: file counts and problems that would stop publishing. */
+  private async overrides(): Promise<object> {
+    const { files, problems } = await this.developer.workspace.scan()
+    const mods = files.filter((file) => file.path.startsWith('mods/')).map((file) => file.path)
+    return {
+      files: files.length,
+      mods,
+      ...(problems.length ? { problems } : {})
     }
   }
 
@@ -326,6 +350,118 @@ export class PackStudioService {
         ...(skipped.length ? { skipped } : {}),
         ...(notes.length ? { notes } : {})
       }
+    })
+  }
+
+  /**
+   * Moves mod JARs from overrides/mods into the manifest when Modrinth has the identical file
+   * (same SHA-512), so there is no version drift and the pack stops carrying the JAR itself.
+   * JARs Modrinth does not have stay in overrides/, reported with what they declare about their
+   * licence. A promoted JAR is deleted only after the manifest is saved.
+   */
+  promoteOverrideMods(): Promise<PromoteReport> {
+    return this.exclusive(async () => {
+      const manifest = this.developer.read()
+      const filter = this.filter(manifest)
+      const jars = await this.developer.workspace.jars()
+      if (jars.length === 0) return { promoted: [], kept: [] }
+      const digests = new Map<string, string>()
+      for (const jar of jars) digests.set(jar.path, await fileDigest(jar.absolute, 'sha512'))
+      const versions = await this.modrinth.versionsByHash([...digests.values()])
+      const ids = [...new Set([...versions.values()].map((version) => version.project_id))]
+      const projects = new Map(
+        (ids.length ? await this.modrinth.projects(ids) : []).map((project) => [
+          project.id,
+          project
+        ])
+      )
+      const files = [...manifest.files]
+      const promoted: PromotedMod[] = []
+      const kept: KeptMod[] = []
+      const remove: string[] = []
+      const remaining = new Set(jars.map((jar) => jar.path.toLowerCase()))
+      const done = new Map<string, string>()
+      for (const jar of jars) {
+        const hash = digests.get(jar.path)!
+        const keep = async (reason: string): Promise<void> => {
+          kept.push({ file: jar.path, reason, ...(await jarSummary(jar.absolute)) })
+        }
+        const version = versions.get(hash)
+        const project = version ? projects.get(version.project_id) : undefined
+        const file = version?.files.find((entry) => entry.hashes.sha512?.toLowerCase() === hash)
+        if (!version || !file) {
+          await keep('Nie ma tego pliku na Modrinth.')
+          continue
+        }
+        if (!project) {
+          await keep('Modrinth nie zwrócił danych projektu.')
+          continue
+        }
+        if (project.project_type !== 'mod') {
+          await keep(`Na Modrinth to nie mod (${project.project_type}).`)
+          continue
+        }
+        if (project.client_side === 'unsupported') {
+          await keep(`Według Modrinth ${project.title} działa tylko na serwerze.`)
+          continue
+        }
+        if (done.has(project.id)) {
+          await keep(`Ten sam projekt co ${done.get(project.id)}. Zostaw jedną wersję.`)
+          continue
+        }
+        if (!CDN.test(file.url)) {
+          await keep('Plik nie leży na cdn.modrinth.com.')
+          continue
+        }
+        const path = safeJarPath(file.filename)
+        const existing = files.findIndex((entry) => modrinthIds(entry)?.project === project.id)
+        const lower = path.toLowerCase()
+        if (
+          files.some((entry, index) => index !== existing && entry.path.toLowerCase() === lower) ||
+          (remaining.has(lower) && lower !== jar.path.toLowerCase())
+        ) {
+          await keep(`Plik ${path} koliduje z innym plikiem paczki.`)
+          continue
+        }
+        const previous = existing >= 0 ? files[existing] : undefined
+        const entry: ManifestFile = {
+          path,
+          url: file.url,
+          sha512: hash,
+          size: file.size,
+          ...(previous?.optional ? { optional: previous.optional } : {})
+        }
+        if (previous) files[existing] = entry
+        else files.push(entry)
+        remaining.delete(jar.path.toLowerCase())
+        done.set(project.id, jar.path)
+        remove.push(jar.path)
+        promoted.push({
+          file: jar.path,
+          project: project.id,
+          title: project.title,
+          version: version.version_number,
+          path,
+          ...(previous ? { previous: previous.path } : {}),
+          ...(compatible(version, filter)
+            ? {}
+            : {
+                warning: `Modrinth nie oznacza tej wersji jako NeoForge ${filter.minecraft}; to ten sam plik, który był w overrides/.`
+              })
+        })
+      }
+      if (promoted.length === 0) return { promoted, kept }
+      this.save({ ...manifest, files })
+      const notRemoved: string[] = []
+      for (const [index, path] of remove.entries()) {
+        try {
+          // The identical file stays on Modrinth; the trash is only a courtesy.
+          await this.developer.workspace.discard(path)
+        } catch {
+          notRemoved.push(promoted[index].file)
+        }
+      }
+      return { promoted, kept, ...(notRemoved.length ? { notRemoved } : {}) }
     })
   }
 

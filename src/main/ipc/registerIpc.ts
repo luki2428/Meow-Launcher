@@ -8,7 +8,7 @@ import {
   type IpcMainInvokeEvent
 } from 'electron'
 import { mkdir } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import log from 'electron-log/main'
 import { z } from 'zod'
 import { INVOKE_CHANNELS, IPC } from '../../shared/ipc'
@@ -143,6 +143,65 @@ export function registerIpc(
     launcher.developer.read()
     return open(launcher.developer.directory, 'Nie udało się otworzyć folderu manifestu.')
   })
+  handle(IPC.developerWorkspace, none, () => launcher.workspaceInfo())
+  handle(IPC.developerPromoteMods, none, () => launcher.promoteOverrideMods())
+  handle(IPC.developerOpenOverrides, none, async () => {
+    await launcher.developer.workspace.ensure()
+    await open(
+      launcher.developer.workspace.overridesDirectory,
+      'Nie udało się otworzyć folderu overrides.'
+    )
+  })
+  handle(IPC.developerOpenReferences, none, async () => {
+    await launcher.developer.workspace.ensure()
+    await open(
+      launcher.developer.workspace.referencesDirectory,
+      'Nie udało się otworzyć folderu paczek wzorcowych.'
+    )
+  })
+
+  // Pack repository on GitHub. The token arrives once and is never sent back to the renderer.
+  handle(IPC.repoStatus, none, () => launcher.repoStatus())
+  handle(
+    IPC.repoConfigure,
+    z.tuple([z.object({ repo: z.string().max(200), branch: z.string().max(100) }).strict()]),
+    (input) => launcher.configureRepo(input)
+  )
+  handle(IPC.repoSetToken, z.tuple([z.string().min(1).max(300)]), (token) =>
+    launcher.setGitHubToken(token)
+  )
+  handle(IPC.repoClearToken, none, () => launcher.clearGitHubToken())
+  handle(IPC.repoPull, z.tuple([z.boolean()]), (force) => launcher.pullPack(force))
+  handle(IPC.repoPrepare, none, () => launcher.preparePublish())
+  handle(
+    IPC.repoPublish,
+    z.tuple([
+      z
+        .object({
+          version: z.string().max(40),
+          head: z.string().regex(/^[a-f0-9]{40}$/),
+          local: z.string().regex(/^[a-f0-9]{40}$/)
+        })
+        .strict()
+    ]),
+    (input) => launcher.publishPack(input)
+  )
+  // Server pack: built from the client pack into developer/exports.
+  handle(IPC.serverPackPlan, none, () => launcher.serverPackPlan())
+  handle(IPC.serverPackBuild, none, () => launcher.buildServerPack())
+  handle(IPC.serverPackOpen, none, async () => {
+    const exports = join(launcher.developer.workspace.directory, 'exports')
+    launcher.developer.assertLocalPath(exports)
+    await mkdir(exports, { recursive: true })
+    await open(exports, 'Nie udało się otworzyć folderu z paczkami serwera.')
+  })
+  handle(
+    IPC.repoOpen,
+    z.tuple([z.enum(['repo', 'actions', 'commit', 'token'])]),
+    async (target) => {
+      await shell.openExternal(await launcher.repoUrl(target))
+    }
+  )
 
   // AI pack authoring (MCP). Main enforces developer mode; the token goes to the clipboard only.
   handle(IPC.mcpStart, none, () => launcher.startMcp())

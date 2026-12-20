@@ -10,7 +10,7 @@ import { McpServerService } from '../src/main/mcp/McpServerService'
 import { McpTokenStore } from '../src/main/mcp/McpTokenStore'
 import type { GameControl } from '../src/main/mcp/gameTools'
 import { INSTRUCTIONS, registerLauncherTools } from '../src/main/mcp/launcherTools'
-import { GameLogService } from '../src/main/minecraft/GameLogService'
+import { GameLogService, gameFiles } from '../src/main/minecraft/GameLogService'
 import { InstanceService } from '../src/main/minecraft/InstanceService'
 import { ModpackService } from '../src/main/modpack/ModpackService'
 import type {
@@ -18,7 +18,9 @@ import type {
   ModrinthService,
   ModrinthVersion
 } from '../src/main/modpack/ModrinthService'
+import { PackIndexService } from '../src/main/modpack/PackIndexService'
 import { PackStudioService } from '../src/main/modpack/PackStudioService'
+import { ReferencePackService } from '../src/main/modpack/ReferencePackService'
 import { DeveloperPackService } from '../src/main/services/DeveloperPackService'
 import { SettingsService } from '../src/main/services/SettingsService'
 import { DEFAULT_DEVELOPER_PACK } from '../src/shared/developer'
@@ -41,7 +43,7 @@ function fixture(t: { after: (callback: () => void) => void }): string {
 function fakeModrinth(): {
   modrinth: Pick<
     ModrinthService,
-    'search' | 'project' | 'projects' | 'versions' | 'version' | 'versionsById'
+    'search' | 'project' | 'projects' | 'versions' | 'version' | 'versionsById' | 'versionsByHash'
   >
   bodies: Map<string, string>
 } {
@@ -142,7 +144,8 @@ function fakeModrinth(): {
             version.project_id === find(ref).id && version.game_versions.includes(filter.minecraft)
         ),
       version: async (id) => versions.find((version) => version.id === id)!,
-      versionsById: async (ids) => versions.filter((version) => ids.includes(version.id))
+      versionsById: async (ids) => versions.filter((version) => ids.includes(version.id)),
+      versionsByHash: async () => new Map()
     }
   }
 }
@@ -329,7 +332,7 @@ function rpc(text: string): { result?: Record<string, unknown>; error?: unknown 
 }
 
 test('MCP server: developer mode only, loopback with bearer token, no browsers, strict tool inputs', async (t) => {
-  const { settings, studio } = studioFixture(t)
+  const { settings, developer, studio } = studioFixture(t)
   const launches: string[] = []
   const game: GameControl = {
     snapshot: () => ({ state: 'idle' }),
@@ -361,8 +364,22 @@ test('MCP server: developer mode only, loopback with bearer token, no browsers, 
       registerLauncherTools(mcp, onCall, {
         allowed: () => settings.getSettings().developerMode,
         studio,
+        workspace: developer.workspace,
+        index: new PackIndexService({
+          gameDirectory: () => gameRoot,
+          overrideMods: () => join(developer.workspace.overridesDirectory, 'mods'),
+          minecraft: () => '1.21.1',
+          neoforge: () => null,
+          manifestMods: () => [],
+          assertNoLinks: async () => {}
+        }),
+        references: new ReferencePackService(developer.workspace, developer),
         game,
-        logs
+        logs,
+        gameFiles: gameFiles({ gameDirectory: () => gameRoot, assertNoLinks: async () => {} }),
+        changes: async () => ({ base: null }),
+        serverPack: async () => ({ mods: [] }),
+        preparing: () => false
       })
   })
   t.after(() => void server.stop())
@@ -421,9 +438,36 @@ test('MCP server: developer mode only, loopback with bearer token, no browsers, 
       .text
   )
   const names = (list.result?.tools as { name: string }[]).map((tool) => tool.name)
-  for (const name of ['add_mod', 'validate_pack', 'launch_game', 'read_game_log', 'stop_game'])
+  for (const name of [
+    'add_mod',
+    'validate_pack',
+    'launch_game',
+    'read_game_log',
+    'stop_game',
+    'match_override_mods',
+    'write_pack_file',
+    'read_reference_file',
+    'get_pack_changes',
+    'find_items',
+    'find_recipes',
+    'get_tags',
+    'draw_texture',
+    'get_server_pack_plan'
+  ])
     assert.ok(names.includes(name), name)
-  assert.ok(!names.some((name) => /exec|file|url|command/i.test(name)))
+  // No generic command, URL or publishing tools; file tools are the scoped pack ones only.
+  assert.ok(!names.some((name) => /exec|url|command|shell|publish|push|token/i.test(name)))
+  assert.deepEqual(names.filter((name) => /file/i.test(name)).sort(), [
+    'delete_pack_file',
+    'list_game_files',
+    'list_pack_files',
+    'list_reference_files',
+    'read_game_file',
+    'read_pack_file',
+    'read_reference_file',
+    'search_reference_files',
+    'write_pack_file'
+  ])
   const annotations = (name: string): Record<string, boolean> =>
     (list.result?.tools as { name: string; annotations: Record<string, boolean> }[]).find(
       (tool) => tool.name === name
@@ -432,6 +476,9 @@ test('MCP server: developer mode only, loopback with bearer token, no browsers, 
   assert.equal(annotations('read_game_log').readOnlyHint, true)
   assert.equal(annotations('search_mods').openWorldHint, true)
   assert.equal(annotations('launch_game').openWorldHint, false)
+  assert.equal(annotations('delete_pack_file').destructiveHint, true)
+  assert.equal(annotations('read_reference_file').readOnlyHint, true)
+  assert.equal(annotations('write_pack_file').readOnlyHint, false)
 
   const rejected = rpc(
     (
@@ -482,6 +529,33 @@ test('MCP server: developer mode only, loopback with bearer token, no browsers, 
   assert.match(gameLog.content[0].text, /Brak logs\/latest\.log/)
   assert.equal((await tool(6, 'get_game_status', { waitSeconds: 46 })).isError, true)
   assert.equal((await tool(7, 'read_game_log', { path: '../../secret.txt' })).isError, true)
+  const written = await tool(20, 'write_pack_file', {
+    path: 'config/demo.toml',
+    content: 'enabled = true'
+  })
+  assert.notEqual(written.isError, true)
+  const escaped = await tool(21, 'write_pack_file', { path: '../manifest.json', content: '{}' })
+  assert.equal(escaped.isError, true)
+  const jar = await tool(22, 'write_pack_file', { path: 'mods/evil.jar', content: 'x' })
+  assert.equal(jar.isError, true)
+  const config = await tool(23, 'read_pack_file', { path: 'config/demo.toml' })
+  assert.match(config.content[0].text, /enabled = true/)
+  const references = await tool(24, 'list_reference_packs')
+  assert.notEqual(references.isError, true)
+  const texture = (await tool(25, 'draw_texture', {
+    path: 'kubejs/assets/kubejs/textures/item/ruby.png',
+    palette: { r: '#9b111e' },
+    rows: Array(16).fill('r'.repeat(16))
+  })) as unknown as { isError?: boolean; content: { type: string; mimeType?: string }[] }
+  assert.notEqual(texture.isError, true)
+  assert.deepEqual(
+    texture.content.map((part) => part.type),
+    ['text', 'image']
+  )
+  assert.equal(texture.content[1].mimeType, 'image/png')
+  const items = await tool(26, 'find_items', { query: 'ruby' })
+  assert.equal(items.isError, true)
+  assert.match(items.content[0].text, /uruchom raz grę testową/)
   const launched = await tool(8, 'launch_game')
   assert.notEqual(launched.isError, true)
   assert.deepEqual(launches, ['play'])

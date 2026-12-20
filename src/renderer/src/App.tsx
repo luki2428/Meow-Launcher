@@ -109,7 +109,7 @@ function Shell(): React.JSX.Element {
         notify('Narzędzia twórcy są widoczne. Ctrl+Shift+M je ukrywa.', 'neutral')
       } else if (developerMode) {
         notify('Sekcje twórcy zostają widoczne, dopóki tryb twórcy jest włączony.', 'neutral')
-      } else if (settingsSection === 'developer' || settingsSection === 'mcp') {
+      } else if (['developer', 'publish', 'mcp'].includes(settingsSection)) {
         setSettingsSection('general')
       }
     }

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { DeveloperPackInfo } from '../../shared/developer'
 import { manifestSchema, type PackManifest } from '../modpack/manifest'
 import type { LocalPackSource } from '../modpack/ModpackService'
+import { PackWorkspace } from '../modpack/PackWorkspace'
 import { LauncherError } from '../shared/LauncherError'
 import { trustedUrl } from '../shared/network'
 import type { InstanceConfig } from '../shared/validation'
@@ -61,7 +62,16 @@ export const developerManifestSchema = manifestSchema.superRefine((manifest, con
 })
 
 export class DeveloperPackService {
-  constructor(private readonly settings: SettingsService) {}
+  /** manifest.json, overrides/ and overwrite.txt: the pack repository's layout, locally. */
+  readonly workspace: PackWorkspace
+
+  constructor(
+    private readonly settings: SettingsService,
+    /** Where files deleted by the assistant go: the system trash in the launcher. */
+    trash?: (path: string) => Promise<void>
+  ) {
+    this.workspace = new PackWorkspace(this, trash)
+  }
 
   get enabled(): boolean {
     return this.settings.getSettings().developerMode
@@ -73,7 +83,8 @@ export class DeveloperPackService {
     return join(this.directory, 'manifest.json')
   }
 
-  private assertLocalPath(path: string): void {
+  /** Throws unless the path is inside the installation folder with no links on the way. */
+  assertLocalPath(path: string): void {
     const root = resolve(this.settings.getSettings().installationDirectory)
     const target = resolve(path)
     if (!target.startsWith(root + sep))
@@ -123,9 +134,20 @@ export class DeveloperPackService {
     return parsed.data
   }
 
-  /** Where developer mode installs its pack from: this manifest, files only from PACK_HOSTS. */
+  /**
+   * Where developer mode installs its pack from: this manifest with files only from PACK_HOSTS,
+   * plus the workspace's overrides/, copied from disk the way the published pack will ship them.
+   */
   source(): LocalPackSource {
-    return { allowedHosts: [...PACK_HOSTS], read: () => this.read() }
+    return {
+      allowedHosts: [...PACK_HOSTS],
+      read: () => this.read(),
+      // The developer edits the workspace, so in the test game it always wins over a copy that
+      // a mod or the developer changed in the game; players keep their edits as usual.
+      local: async () =>
+        (await this.workspace.installFiles()).map((file) => ({ ...file, overwrite: true })),
+      localPath: (path) => this.workspace.overridePath(path)
+    }
   }
 
   config(): InstanceConfig {

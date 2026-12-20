@@ -51,14 +51,44 @@ export async function fetchJson(
     AbortSignal.any([AbortSignal.timeout(30_000), ...(signal ? [signal] : [])]),
     headers
   )
+  return JSON.parse((await readLimited(response, 8 * 1024 * 1024)).toString('utf8')) as unknown
+}
+
+/** The whole body, refused once it grows past max bytes. */
+export async function readLimited(response: Response, max: number): Promise<Buffer> {
   const chunks: Uint8Array[] = []
   let size = 0
-  for await (const chunk of response.body!) {
+  for await (const chunk of response.body ?? []) {
     size += chunk.length
-    if (size > 8 * 1024 * 1024) throw new Error('Metadata too large')
+    if (size > max) throw new Error('Response too large')
     chunks.push(chunk)
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
+  return Buffer.concat(chunks)
+}
+
+/**
+ * POSTs JSON to a trusted host and parses the JSON answer. Redirects are refused: a request body
+ * is never replayed to another address.
+ */
+export async function postJson(
+  url: string,
+  hosts: readonly string[],
+  body: unknown,
+  signal?: AbortSignal,
+  headers?: Readonly<Record<string, string>>
+): Promise<unknown> {
+  const response = await fetch(trustedUrl(url, hosts), {
+    method: 'POST',
+    redirect: 'manual',
+    signal: AbortSignal.any([AbortSignal.timeout(30_000), ...(signal ? [signal] : [])]),
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  })
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw new LauncherError('REQUEST_FAILED', `Serwer zwrócił HTTP ${response.status}.`)
+  }
+  return JSON.parse((await readLimited(response, 8 * 1024 * 1024)).toString('utf8')) as unknown
 }
 export async function downloadVerified(
   url: string,

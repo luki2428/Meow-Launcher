@@ -2,6 +2,7 @@
 // (`npm run dev` → open the renderer URL). Never bundled into production: main.tsx imports it
 // behind import.meta.env.DEV. Scenario via ?scenario=login|update|offline|server-offline|running|error|empty.
 import type { LauncherAPI } from '../../../shared/api'
+import type { PackRepoStatus } from '../../../shared/developer'
 import type { LauncherState } from '../../../shared/state'
 import type { LauncherAccount, Result } from '../../../shared/types'
 
@@ -193,6 +194,13 @@ function initial(scenario: string): LauncherState {
 export function installMockLauncher(): void {
   const scenario = new URLSearchParams(location.search).get('scenario') ?? 'ready'
   let state = initial(scenario)
+  let repo: PackRepoStatus = {
+    repo: 'luki2428/meow-pack',
+    branch: 'main',
+    token: { configured: scenario !== 'empty', persistent: true },
+    base: { commit: 'c0ffee'.padEnd(40, '0'), at: Date.now() - 3 * 3600_000, version: '0.4.2' },
+    local: { added: 2, modified: 1, removed: 0 }
+  }
   const listeners = new Set<(state: LauncherState) => void>()
   const set = (patch: (draft: LauncherState) => void): void => {
     const next = structuredClone(state)
@@ -374,7 +382,157 @@ export function installMockLauncher(): void {
         })
         return ok(structuredClone(state.settings))
       },
-      openDirectory: () => ok(undefined)
+      openDirectory: () => ok(undefined),
+      workspace: () =>
+        ok({
+          directory: 'C:\\…\\developer',
+          overrides: { files: 214, mods: 3 },
+          problems: [],
+          references: 2
+        }),
+      promoteMods: () =>
+        ok({
+          promoted: [
+            {
+              file: 'mods/sodium-neoforge-0.8.15+mc1.21.1.jar',
+              project: 'AANobbMI',
+              title: 'Sodium',
+              version: '0.8.15+mc1.21.1',
+              path: 'mods/sodium-neoforge-0.8.15+mc1.21.1.jar'
+            }
+          ],
+          kept: [
+            {
+              file: 'mods/closed-mod-1.2.jar',
+              reason: 'Nie ma tego pliku na Modrinth.',
+              ids: ['closedmod'],
+              name: 'Closed Mod',
+              license: 'All Rights Reserved',
+              licenseCheck: true
+            },
+            {
+              file: 'mods/open-mod-2.0.jar',
+              reason: 'Nie ma tego pliku na Modrinth.',
+              ids: ['openmod'],
+              name: 'Open Mod',
+              license: 'MIT',
+              licenseCheck: false
+            }
+          ]
+        }),
+      openOverrides: () => ok(undefined),
+      openReferences: () => ok(undefined)
+    },
+    repo: {
+      status: () => ok(repo),
+      configure: (input) => {
+        repo = { ...repo, repo: input.repo, branch: input.branch }
+        return ok(repo)
+      },
+      setToken: () => {
+        repo = { ...repo, token: { configured: true, persistent: true } }
+        return ok(repo)
+      },
+      clearToken: () => {
+        repo = { ...repo, token: { configured: false, persistent: true } }
+        return ok(repo)
+      },
+      pull: () =>
+        ok({
+          commit: 'c0ffee'.padEnd(40, '0'),
+          version: '0.4.2',
+          downloaded: 3,
+          removed: 0,
+          backup: null
+        }),
+      prepare: () =>
+        repo.token.configured
+          ? ok({
+              repo: repo.repo,
+              branch: repo.branch,
+              head: 'c0ffee'.padEnd(40, '0'),
+              local: 'a11ce'.padEnd(40, '0'),
+              synced: true,
+              version: { current: '0.4.2', remote: '0.4.2', release: '0.4.2', suggested: '0.4.3' },
+              changes: {
+                added: ['overrides/config/create-client.toml', 'overrides/mods/closed-mod-1.2.jar'],
+                modified: ['manifest.json'],
+                removed: []
+              },
+              mods: {
+                added: ['mods/sodium-neoforge-0.8.15+mc1.21.1.jar'],
+                removed: [],
+                updated: []
+              },
+              jars: [
+                {
+                  path: 'overrides/mods/closed-mod-1.2.jar',
+                  name: 'Closed Mod',
+                  license: 'All Rights Reserved',
+                  licenseCheck: true
+                }
+              ],
+              scripts: ['overrides/kubejs/server_scripts/recipes.js'],
+              overwritten: [],
+              warnings: [
+                'Receptury (server_scripts, data) i nowe itemy (startup_scripts) działają na serwerze tylko wtedy, gdy serwer ma KubeJS i te same pliki kubejs/. Wgraj je też na serwer (Paczka serwera w tej sekcji), inaczej gracze nie wejdą albo receptury nie zadziałają.'
+              ],
+              problems: []
+            })
+          : fail('Najpierw zapisz token GitHub w Ustawienia → Dla twórcy paczki.'),
+      publish: (input) => {
+        repo = {
+          ...repo,
+          base: { commit: 'beef'.padEnd(40, '1'), at: Date.now(), version: input.version },
+          local: { added: 0, modified: 0, removed: 0 }
+        }
+        return ok({ commit: 'beef'.padEnd(40, '1'), version: input.version })
+      },
+      open: () => ok(undefined)
+    },
+    serverPack: {
+      plan: () =>
+        ok({
+          name: 'Meow Pack',
+          version: '0.4.2',
+          minecraft: '1.21.1',
+          loader: { type: 'neoforge', version: '21.1.268' },
+          file: 'C:\\…\\developer\\exports\\meow-pack-serwer-0.4.2.zip',
+          mods: [
+            { path: 'mods/create-1.21.1-6.0.6.jar', title: 'Create' },
+            { path: 'mods/kubejs-neoforge-2101.7.2-build.381.jar', title: 'KubeJS' }
+          ],
+          excluded: [
+            {
+              path: 'mods/sodium-neoforge-0.8.15+mc1.21.1.jar',
+              title: 'Sodium',
+              reason: 'Działa tylko u gracza (Modrinth: client_only).'
+            }
+          ],
+          flagged: [
+            {
+              path: 'mods/closed-mod-1.2.jar',
+              reason: 'Mod spoza Modrinth: brak informacji, czy działa na serwerze.'
+            }
+          ],
+          files: 214,
+          sync: {
+            repo: 'luki2428/meow-pack',
+            branch: 'main',
+            commit: 'c0ffee'.padEnd(40, '0'),
+            matches: true
+          },
+          problems: [],
+          warnings: []
+        }),
+      build: () =>
+        ok({
+          file: 'C:\\…\\developer\\exports\\meow-pack-serwer-0.4.2.zip',
+          bytes: 412_000_000,
+          mods: 70,
+          files: 214
+        }),
+      open: () => ok(undefined)
     },
     mcp: {
       start: () => {

@@ -1,4 +1,15 @@
-import type { DeveloperPackInfo, DeveloperPackOptions } from './developer'
+import type {
+  DeveloperPackInfo,
+  DeveloperPackOptions,
+  PackRepoStatus,
+  PromoteReport,
+  PublishPlan,
+  PublishResult,
+  PullResult,
+  ServerPackPlan,
+  ServerPackResult,
+  WorkspaceInfo
+} from './developer'
 import type { McpClient } from './mcp'
 import type { LauncherState } from './state'
 import type {
@@ -47,6 +58,33 @@ export interface LauncherAPI {
     generate(options: DeveloperPackOptions): Promise<Result<LauncherSettings>>
     setEnabled(enabled: boolean): Promise<Result<LauncherSettings>>
     openDirectory(): Promise<Result<void>>
+    /** The developer folder laid out like the pack repository (overrides/, references/). */
+    workspace(): Promise<Result<WorkspaceInfo>>
+    /** Moves overrides/mods JARs that Modrinth has byte for byte into the manifest. */
+    promoteMods(): Promise<Result<PromoteReport>>
+    openOverrides(): Promise<Result<void>>
+    openReferences(): Promise<Result<void>>
+  }
+  /** The pack repository on GitHub. The token goes to main once and never comes back. */
+  repo: {
+    status(): Promise<Result<PackRepoStatus>>
+    configure(input: { repo: string; branch: string }): Promise<Result<PackRepoStatus>>
+    setToken(token: string): Promise<Result<PackRepoStatus>>
+    clearToken(): Promise<Result<PackRepoStatus>>
+    /** Replaces the workspace with the branch; force replaces local changes (copied aside). */
+    pull(force: boolean): Promise<Result<PullResult>>
+    prepare(): Promise<Result<PublishPlan>>
+    /** Publishes exactly the reviewed plan: the same branch head and local files. */
+    publish(input: { version: string; head: string; local: string }): Promise<Result<PublishResult>>
+    /** Opens a GitHub page built in main from the saved repository. */
+    open(target: 'repo' | 'actions' | 'commit' | 'token'): Promise<Result<void>>
+  }
+  /** The multiplayer server's pack made from the client one; developer mode only. */
+  serverPack: {
+    plan(): Promise<Result<ServerPackPlan>>
+    build(): Promise<Result<ServerPackResult>>
+    /** Opens developer/exports, where the archives are written. */
+    open(): Promise<Result<void>>
   }
   /** Local MCP server for AI pack authoring; developer mode only. The token never reaches the UI. */
   mcp: {

@@ -86,12 +86,16 @@ src/main/
 │   ├── ServerStatusService.ts
 │   ├── SettingsService.ts
 │   └── UpdateService.ts
-├── modpack/                # manifest, ModpackService, własne mody, Modrinth, PackStudioService
+├── modpack/                # manifest, ModpackService, własne mody, Modrinth, PackStudioService,
+│                           # PackWorkspace (overrides/), PackRepoService (GitHub), paczki wzorcowe,
+│                           # PackIndexService (itemy, receptury, tagi), textures (PNG),
+│                           # ServerPackService (paczka serwera z paczki klienckiej)
+├── github/                  # GitHubClient (tylko api.github.com) i zaszyfrowany token
 ├── mcp/                     # lokalny serwer MCP dla twórcy paczki (tylko tryb twórcy)
 ├── minecraft/               # instalacja, adapter XMCL, proces gry
 ├── auth/                    # Microsoft (MSAL), konta, sesje
 ├── java/
-└── shared/                  # walidacja, sieć, błędy
+└── shared/                  # walidacja, sieć, błędy, odczyt i zapis ZIP
 ```
 
 ---

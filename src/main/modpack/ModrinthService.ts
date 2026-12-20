@@ -1,9 +1,11 @@
 import { z } from 'zod'
 import { LauncherError } from '../shared/LauncherError'
-import { fetchJson } from '../shared/network'
+import { fetchJson, postJson } from '../shared/network'
 
 const API = 'https://api.modrinth.com/v2'
 const API_HOSTS = ['api.modrinth.com']
+const sha512Schema = z.string().regex(/^[a-f0-9]{128}$/i)
+const HASH_BATCH = 100
 
 /** Modrinth project or version id (base62, 8 characters). */
 export const modrinthIdSchema = z.string().regex(/^[A-Za-z0-9]{8}$/)
@@ -74,7 +76,9 @@ const versionSchema = z.object({
   loaders: list(50),
   game_versions: list(2000),
   dependencies: z.array(dependencySchema).max(500).catch([]),
-  files: z.array(fileSchema).max(50)
+  files: z.array(fileSchema).max(50),
+  /** Where the mod runs (client_only, client_and_server…); absent or odd values read as unknown. */
+  environment: z.string().max(60).optional().catch(undefined)
 })
 
 export type ModrinthHit = z.infer<typeof hitSchema>
@@ -177,6 +181,48 @@ export class ModrinthService {
   version(id: string): Promise<ModrinthVersion> {
     const version = modrinthIdSchema.parse(id)
     return this.get(versionSchema, `/version/${version}`, {}, `wersji "${version}"`)
+  }
+
+  /**
+   * Versions whose file has one of the given SHA-512 digests, keyed by digest (lower case). A
+   * digest Modrinth does not know is simply absent: the file is not published there.
+   */
+  async versionsByHash(hashes: readonly string[]): Promise<Map<string, ModrinthVersion>> {
+    const unique = [...new Set(hashes.map((hash) => sha512Schema.parse(hash).toLowerCase()))]
+    const result = new Map<string, ModrinthVersion>()
+    for (let i = 0; i < unique.length; i += HASH_BATCH) {
+      const batch = unique.slice(i, i + HASH_BATCH)
+      let data: unknown
+      try {
+        data = await postJson(
+          `${API}/version_files`,
+          API_HOSTS,
+          { hashes: batch, algorithm: 'sha512' },
+          undefined,
+          { Accept: 'application/json', 'User-Agent': this.userAgent }
+        )
+      } catch (error) {
+        const detail = error instanceof LauncherError ? ` ${error.message}` : ''
+        throw new LauncherError(
+          'MODRINTH_FAILED',
+          `Nie udało się sprawdzić plików na Modrinth.${detail}`,
+          error
+        )
+      }
+      const parsed = z.record(z.string(), versionSchema).safeParse(data)
+      if (!parsed.success)
+        throw new LauncherError('MODRINTH_FAILED', 'Modrinth zwrócił nieoczekiwaną odpowiedź.')
+      for (const [hash, version] of Object.entries(parsed.data)) {
+        const key = hash.toLowerCase()
+        // Trust only answers to what was asked, for a file that really has this digest.
+        if (
+          batch.includes(key) &&
+          version.files.some((file) => file.hashes.sha512?.toLowerCase() === key)
+        )
+          result.set(key, version)
+      }
+    }
+    return result
   }
 
   async versionsById(ids: readonly string[]): Promise<ModrinthVersion[]> {
