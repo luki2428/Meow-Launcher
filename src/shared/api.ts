@@ -75,7 +75,15 @@ export interface LauncherAPI {
     pull(force: boolean): Promise<Result<PullResult>>
     prepare(): Promise<Result<PublishPlan>>
     /** Publishes exactly the reviewed plan: the same branch head and local files. */
-    publish(input: { version: string; head: string; local: string }): Promise<Result<PublishResult>>
+    publish(input: {
+      version: string
+      head: string
+      local: string
+      /** Changelog title for players; empty uses the suggested one. */
+      title?: string
+      /** The developer's note, shown before the generated changelog lines. */
+      note?: string
+    }): Promise<Result<PublishResult>>
     /** Opens a GitHub page built in main from the saved repository. */
     open(target: 'repo' | 'actions' | 'commit' | 'token'): Promise<Result<void>>
   }

@@ -89,7 +89,8 @@ src/main/
 ├── modpack/                # manifest, ModpackService, własne mody, Modrinth, PackStudioService,
 │                           # PackWorkspace (overrides/), PackRepoService (GitHub), paczki wzorcowe,
 │                           # PackIndexService (itemy, receptury, tagi), textures (PNG),
-│                           # ServerPackService (paczka serwera z paczki klienckiej)
+│                           # ServerPackService (paczka serwera z paczki klienckiej),
+│                           # changelog (wpis dla graczy przy publikacji, changelog.json obok manifestu)
 ├── github/                  # GitHubClient (tylko api.github.com) i zaszyfrowany token
 ├── mcp/                     # lokalny serwer MCP dla twórcy paczki (tylko tryb twórcy)
 ├── minecraft/               # instalacja, adapter XMCL, proces gry

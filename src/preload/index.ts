@@ -63,7 +63,9 @@ const launcher: LauncherAPI = {
       ipcRenderer.invoke(IPC.repoPublish, {
         version: input.version,
         head: input.head,
-        local: input.local
+        local: input.local,
+        title: input.title ?? '',
+        note: input.note ?? ''
       }),
     open: (target) => ipcRenderer.invoke(IPC.repoOpen, target)
   },

@@ -119,6 +119,12 @@ export class PackStudioService {
     }
   }
 
+  /** Mod names by Modrinth project id; empty when Modrinth does not answer. */
+  async titles(ids: readonly string[]): Promise<Map<string, string>> {
+    const projects = await this.projects([...new Set(ids)])
+    return new Map([...projects].map(([id, project]) => [id, project.title]))
+  }
+
   /** Index of the file named by its path, Modrinth project id or slug. */
   private async locate(manifest: PackManifest, ref: string): Promise<number> {
     let index = manifest.files.findIndex(

@@ -1,6 +1,7 @@
 import { mkdir, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import log from 'electron-log/main'
+import type { CommunityEntry } from '../../shared/community'
 import type { LauncherProgress } from '../../shared/game'
 import type { OptionalModGroup, PackInfo } from '../../shared/state'
 import type { InstanceService } from '../minecraft/InstanceService'
@@ -17,6 +18,7 @@ import {
   type PackManifest,
   type PackState
 } from './manifest'
+import { CHANGELOG_PATH, MAX_CHANGELOG_ENTRIES, readChangelog, sortChangelog } from './changelog'
 import { ModpackStore } from './ModpackStore'
 import { CurseForgeService } from './CurseForgeService'
 import type { LocalFile } from './PackWorkspace'
@@ -161,6 +163,18 @@ export class ModpackService {
         error
       )
     }
+  }
+
+  /**
+   * The pack's changelog.json, published next to the manifest (for a GitHub release, an asset of
+   * the same release). Invalid entries are dropped; a missing file throws like any download.
+   * Developer mode has none: its pack is not released yet.
+   */
+  async changelog(source: AnyPackSource, signal?: AbortSignal): Promise<CommunityEntry[]> {
+    if (isLocal(source)) return []
+    const url = new URL(CHANGELOG_PATH, source.manifestUrl).href
+    const entries = readChangelog(await fetchJson(url, source.allowedHosts, signal))
+    return sortChangelog(entries).slice(0, MAX_CHANGELOG_ENTRIES)
   }
 
   async check(

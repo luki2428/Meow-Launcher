@@ -72,16 +72,13 @@ export const communityConfigSchema = z.object({
 })
 export type CommunityConfig = z.infer<typeof communityConfigSchema>
 
-export const entriesSchema = z
-  .array(
-    z.object({
-      id: z.string().min(1).max(100),
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      title: z.string().min(1).max(200),
-      body: z.string().min(1).max(10000)
-    })
-  )
-  .max(100)
+export const entrySchema = z.object({
+  id: z.string().min(1).max(100),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  title: z.string().min(1).max(200),
+  body: z.string().min(1).max(10000)
+})
+export const entriesSchema = z.array(entrySchema).max(100)
 
 export class CommunityService {
   private config: CommunityConfig = communityConfigSchema.parse({})

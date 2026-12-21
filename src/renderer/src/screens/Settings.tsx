@@ -15,6 +15,7 @@ import {
   KeyRound,
   Library,
   LoaderCircle,
+  Megaphone,
   Package,
   RefreshCw,
   Server,
@@ -798,6 +799,9 @@ function Publish(): React.JSX.Element {
   const [token, setToken] = useState('')
   const [plan, setPlan] = useState<PublishPlan | null>(null)
   const [version, setVersion] = useState('')
+  // Kept across a repeated Przygotuj, so a stale plan does not cost the developer's text.
+  const [title, setTitle] = useState('')
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState<RepoTask | null>(null)
 
   const show = (next: PackRepoStatus): void => {
@@ -902,17 +906,19 @@ function Publish(): React.JSX.Element {
       if (!plan) return
       const sure = await app.confirm({
         title: `Opublikować paczkę ${version}?`,
-        message: `Commit trafi na gałąź ${plan.branch} repozytorium ${plan.repo}. Workflow zbuduje wydanie, a gracze dostaną je przy następnym uruchomieniu launchera.`,
+        message: `Commit trafi na gałąź ${plan.branch} repozytorium ${plan.repo}. Workflow zbuduje wydanie, a gracze dostaną je przy następnym uruchomieniu launchera razem z wpisem „${title.trim() || plan.changelog.title}” w nowościach.`,
         confirm: 'Opublikuj',
         tone: 'accent'
       })
       if (!sure) return
       const result = await run(
-        api().repo.publish({ version, head: plan.head, local: plan.local }),
+        api().repo.publish({ version, head: plan.head, local: plan.local, title, note }),
         `Opublikowano paczkę ${version}. Wydanie pojawi się po kilku minutach.`
       )
       if (result) {
         setPlan(null)
+        setTitle('')
+        setNote('')
         await reload()
       }
     })
@@ -1179,6 +1185,38 @@ function Publish(): React.JSX.Element {
                 </ul>
               </>
             )}
+          </div>
+          <div className={style.report}>
+            <div className={style.reportTitle}>
+              <Megaphone size={14} /> Co nowego dla graczy
+            </div>
+            <span>
+              Wpis trafi do changelogu paczki i pokaże się graczom w launcherze razem z nową wersją.
+              Twoja notatka będzie na początku, a pod nią lista zmian, którą launcher dopisze sam.
+            </span>
+            <input
+              className={`${style.input} ${style.full}`}
+              value={title}
+              maxLength={200}
+              placeholder={plan.changelog.title}
+              aria-label="Tytuł wpisu w changelogu"
+              onChange={(event) => setTitle(event.target.value)}
+            />
+            <textarea
+              className={`${style.input} ${style.full} ${style.textarea}`}
+              value={note}
+              maxLength={4000}
+              rows={3}
+              placeholder="Opcjonalnie: kilka słów od Ciebie, np. co warto sprawdzić. Każda linia to osobny punkt."
+              aria-label="Notatka do changelogu"
+              onChange={(event) => setNote(event.target.value)}
+            />
+            <span className={style.muted}>Launcher dopisze:</span>
+            <ul>
+              {plan.changelog.lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
           </div>
           <Line
             title="Wersja"

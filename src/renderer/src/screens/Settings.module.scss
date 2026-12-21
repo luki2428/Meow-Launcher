@@ -187,6 +187,19 @@
   }
 }
 
+.full {
+  width: 100%;
+}
+
+.textarea {
+  height: auto;
+  min-height: 72px;
+  padding: 8px 10px;
+  font-family: inherit;
+  line-height: 18px;
+  resize: vertical;
+}
+
 .form {
   display: flex;
   flex: none;

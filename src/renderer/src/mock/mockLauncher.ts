@@ -474,6 +474,14 @@ export function installMockLauncher(): void {
               ],
               scripts: ['overrides/kubejs/server_scripts/recipes.js'],
               overwritten: [],
+              changelog: {
+                title: 'Nowe mody w paczce',
+                lines: [
+                  'Nowe mody: Closed Mod, Sodium',
+                  'Zmiany w skryptach KubeJS',
+                  'Zmiany w konfiguracji modów (1 plik)'
+                ]
+              },
               warnings: [
                 'Receptury (server_scripts, data) i nowe itemy (startup_scripts) działają na serwerze tylko wtedy, gdy serwer ma KubeJS i te same pliki kubejs/. Wgraj je też na serwer (Paczka serwera w tej sekcji), inaczej gracze nie wejdą albo receptury nie zadziałają.'
               ],

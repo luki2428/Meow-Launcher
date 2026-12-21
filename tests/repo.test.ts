@@ -240,7 +240,8 @@ function repoFixture(t: { after: (callback: () => void) => void }): {
     studio,
     github: github.client(),
     tokens,
-    pause: async (ms) => void pauses.push(ms)
+    pause: async (ms) => void pauses.push(ms),
+    now: () => new Date(2026, 11, 21, 12)
   })
   const put = (path: string, content: string | Buffer): void => {
     const target = join(developer.workspace.directory, ...path.split('/'))
@@ -399,6 +400,92 @@ test('publish ships exactly the reviewed files: text inside the tree, binaries p
   assert.equal(github.head, head)
 })
 
+test('publish adds the version to changelog.json: the note first, then what changed for players', async (t) => {
+  const { developer, github, repo, put } = repoFixture(t)
+  await repo.setToken(TOKEN)
+  await repo.pull(true)
+  // An older entry and a broken one, already on GitHub. The workspace never gets the file.
+  github.commit(
+    {
+      'changelog.json': JSON.stringify([
+        { id: '0.1.0', date: '2026-12-01', title: 'Start', body: '- Pierwsza wersja' },
+        { id: 'broken' }
+      ])
+    },
+    'web'
+  )
+  put('overrides/config/ftbquests/quests/chapters/start.snbt', '{}\n')
+  put('overrides/mods/closed-1.2.jar', neoForgeJar({ id: 'closed', name: 'Closed Mod' }))
+  const manifest = developer.read()
+  developer.write({
+    ...manifest,
+    optional: [{ id: 'maps', name: 'Mapy', description: '', default: false }],
+    files: [
+      ...manifest.files,
+      {
+        path: 'mods/map.jar',
+        url: 'https://cdn.modrinth.com/data/AAAAAAAA/versions/BBBBBBBB/map.jar',
+        sha512: 'a'.repeat(128),
+        optional: 'maps'
+      }
+    ]
+  })
+
+  const plan = await repo.prepare()
+  assert.deepEqual(plan.changelog, {
+    title: 'Nowe mody w paczce',
+    lines: [
+      'Nowe mody: Closed Mod',
+      'Nowe mody opcjonalne do włączenia w zakładce Paczka: Mapy',
+      'Zmiany w questach'
+    ]
+  })
+  await repo.publish({
+    version: '0.1.1',
+    head: plan.head,
+    local: plan.local,
+    note: 'Nowy rozdział questów\n- Sprawdź mapy'
+  })
+  const first = JSON.parse(github.files()['changelog.json'])
+  assert.deepEqual(first, [
+    {
+      id: '0.1.1',
+      date: '2026-12-21',
+      title: 'Nowe mody w paczce',
+      body: [
+        '- Nowy rozdział questów',
+        '- Sprawdź mapy',
+        '- Nowe mody: Closed Mod',
+        '- Nowe mody opcjonalne do włączenia w zakładce Paczka: Mapy',
+        '- Zmiany w questach'
+      ].join('\n')
+    },
+    { id: '0.1.0', date: '2026-12-01', title: 'Start', body: '- Pierwsza wersja' }
+  ])
+  assert.ok(!existsSync(join(developer.workspace.directory, 'changelog.json')))
+  assert.deepEqual((await repo.status()).local, { added: 0, modified: 0, removed: 0 })
+
+  // The developer's title replaces the suggestion; the older entries stay below.
+  put('overrides/config/a.toml', 'a=3')
+  const next = await repo.prepare()
+  await repo.publish({
+    version: '0.1.2',
+    head: next.head,
+    local: next.local,
+    title: '  Poprawki konfiguracji '
+  })
+  const second = JSON.parse(github.files()['changelog.json'])
+  assert.deepEqual(
+    second.map((entry: { id: string; title: string; body: string }) => [entry.id, entry.title]),
+    [
+      ['0.1.2', 'Poprawki konfiguracji'],
+      ['0.1.1', 'Nowe mody w paczce'],
+      ['0.1.0', 'Start']
+    ]
+  )
+  assert.equal(second[0].body, '- Zmiany w konfiguracji modów (1 plik)')
+})
+
 test('the first publish without a pull lists every pack file on GitHub it replaces', async (t) => {
   const { developer, github, repo } = repoFixture(t)
   await repo.setToken(TOKEN)
@@ -418,7 +505,12 @@ test('the first publish without a pull lists every pack file on GitHub it replac
   assert.equal(plan.version.suggested, '0.1.1')
   await repo.publish({ version: '0.1.1', head: plan.head, local: plan.local })
   const files = github.files()
-  assert.deepEqual(Object.keys(files).sort(), ['README.md', 'manifest.json', 'scripts/build.mjs'])
+  assert.deepEqual(Object.keys(files).sort(), [
+    'README.md',
+    'changelog.json',
+    'manifest.json',
+    'scripts/build.mjs'
+  ])
   assert.equal(JSON.parse(files['manifest.json']).version, '0.1.1')
   assert.equal(developer.read().version, '0.1.1')
   assert.equal((await repo.prepare()).synced, true)
