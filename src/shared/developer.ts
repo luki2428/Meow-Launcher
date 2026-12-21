@@ -102,6 +102,11 @@ export interface PublishPlan {
   scripts: string[]
   /** Files changed on GitHub since the last pull or publish that this publish replaces. */
   overwritten: string[]
+  /**
+   * The changelog entry players will see, generated from the changes: a suggested title and one
+   * line per kind of change. The developer's note goes before these lines.
+   */
+  changelog: { title: string; lines: string[] }
   /** Things to know before publishing that do not stop it. */
   warnings: string[]
   /** Reasons the pack cannot be published yet. */

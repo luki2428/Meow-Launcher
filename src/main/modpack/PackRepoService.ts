@@ -20,6 +20,17 @@ import {
 import type { GitHubTokenStore } from '../github/GitHubTokenStore'
 import { developerManifestSchema } from '../services/DeveloperPackService'
 import { LauncherError } from '../shared/LauncherError'
+import {
+  CHANGELOG_PATH,
+  MAX_CHANGELOG_NOTE,
+  changelogBody,
+  changelogJson,
+  describeChanges,
+  localDay,
+  textBlobSha,
+  upsertChangelog,
+  type ChangelogDraft
+} from './changelog'
 import type { ManifestFile, PackManifest } from './manifest'
 import { modrinthIds, type PackStudioService } from './PackStudioService'
 import { gitBlobSha, jarSummary, type PackWorkspace } from './PackWorkspace'
@@ -30,6 +41,7 @@ export const DEFAULT_PACK_REPO = { repo: 'luki2428/meow-pack', branch: 'main' } 
 const RELEASE = /^\d+\.\d+\.\d+$/
 const MAX_STATE = 8 * 1024 * 1024
 const MAX_MANIFEST = 4 * 1024 * 1024
+const MAX_CHANGELOG = 1024 * 1024
 /** GitHub refuses files over 100 MB; stay clear of the limit. */
 const MAX_UPLOAD = 95 * 1024 * 1024
 /** Text files up to this size go inside the tree request instead of as separate blobs. */
@@ -103,7 +115,12 @@ const bump = (version: string): string => {
 }
 
 /** The files and version of a manifest, read leniently (the remote one may be older). */
-function looseManifest(value: unknown): { version: string | null; files: ManifestFile[] } {
+function looseManifest(value: unknown): {
+  version: string | null
+  files: ManifestFile[]
+  minecraft?: unknown
+  loader?: unknown
+} {
   const data = value && typeof value === 'object' ? (value as Record<string, unknown>) : {}
   const files = Array.isArray(data.files)
     ? data.files.filter(
@@ -111,7 +128,12 @@ function looseManifest(value: unknown): { version: string | null; files: Manifes
           Boolean(file) && typeof (file as ManifestFile).path === 'string'
       )
     : []
-  return { version: typeof data.version === 'string' ? data.version : null, files }
+  return {
+    version: typeof data.version === 'string' ? data.version : null,
+    files,
+    minecraft: data.minecraft,
+    loader: data.loader
+  }
 }
 
 /** Manifest mods added, removed or switched to another file. Mods are matched by project. */
@@ -169,6 +191,8 @@ interface Snapshot {
   tree: string
   /** Managed files of the branch: path → blob. */
   remote: Map<string, TreeEntry>
+  /** changelog.json of the branch: written by publish, never part of the workspace. */
+  changelog: TreeEntry | null
 }
 
 export interface PackRepoDependencies {
@@ -182,7 +206,7 @@ export interface PackRepoDependencies {
     PackWorkspace,
     'directory' | 'stateDirectory' | 'repoFiles' | 'scan' | 'overwriteRules' | 'cachedDigest'
   >
-  studio: Pick<PackStudioService, 'exclusive' | 'notifyChanged'>
+  studio: Pick<PackStudioService, 'exclusive' | 'notifyChanged' | 'titles'>
   github: Pick<
     GitHubClient,
     | 'repository'
@@ -200,6 +224,8 @@ export interface PackRepoDependencies {
   tokens: Pick<GitHubTokenStore, 'get' | 'set' | 'clear' | 'configured' | 'persistent'>
   /** Waits between blob uploads; tests pass one that returns at once. */
   pause?: (ms: number) => Promise<void>
+  /** The changelog date of a publish; tests pass a fixed one. */
+  now?: () => Date
 }
 
 /**
@@ -361,9 +387,49 @@ export class PackRepoService {
     const head = await this.deps.github.head(repo, branch)
     const tree = await this.deps.github.commitTree(repo, head)
     const remote = new Map<string, TreeEntry>()
-    for (const entry of await this.deps.github.tree(repo, tree))
-      if (entry.type === 'blob' && managedPath(entry.path)) remote.set(entry.path, entry)
-    return { state, repo, branch, head, tree, remote }
+    let changelog: TreeEntry | null = null
+    for (const entry of await this.deps.github.tree(repo, tree)) {
+      if (entry.type !== 'blob') continue
+      if (managedPath(entry.path)) remote.set(entry.path, entry)
+      else if (entry.path === CHANGELOG_PATH) changelog = entry
+    }
+    return { state, repo, branch, head, tree, remote, changelog }
+  }
+
+  /** The branch's changelog entries; a missing or broken file starts a new list. */
+  private async remoteChangelog(snapshot: Snapshot): Promise<unknown> {
+    const entry = snapshot.changelog
+    if (!entry || (entry.size ?? 0) > MAX_CHANGELOG) return []
+    try {
+      const content = await this.deps.github.blob(snapshot.repo, entry.sha, MAX_CHANGELOG)
+      return JSON.parse(content.toString('utf8')) as unknown
+    } catch (error) {
+      if (error instanceof LauncherError && error.code !== 'GITHUB_CHECKSUM') throw error
+      return []
+    }
+  }
+
+  /** The generated part of the changelog entry, with mod names from Modrinth when it answers. */
+  private async changelogDraft(input: {
+    remoteManifest: ReturnType<typeof looseManifest>
+    manifest: PackManifest
+    changes: PackFileChanges
+    jars: PublishPlan['jars']
+  }): Promise<ChangelogDraft> {
+    const { remoteManifest, manifest, changes, jars } = input
+    // Names are needed only for mods that changed, not for the whole pack.
+    const sign = (file: ManifestFile): string =>
+      [file.path, file.url, file.sha512, file.sha256, file.optional].join('|')
+    const [before, after] = [remoteManifest.files, manifest.files].map(
+      (files) => new Set(files.map(sign))
+    )
+    const projects = [
+      ...remoteManifest.files.filter((file) => !after.has(sign(file))),
+      ...manifest.files.filter((file) => !before.has(sign(file)))
+    ].flatMap((file) => modrinthIds(file)?.project ?? [])
+    const names = new Map(await this.deps.studio.titles(projects))
+    for (const jar of jars) if (jar.name) names.set(jar.path, jar.name)
+    return describeChanges({ before: remoteManifest, after: manifest, files: changes, names })
   }
 
   private async remoteManifest(snapshot: Snapshot): Promise<unknown> {
@@ -578,19 +644,29 @@ export class PackRepoService {
       jars,
       scripts,
       overwritten,
+      changelog: await this.changelogDraft({ remoteManifest, manifest, changes, jars }),
       warnings,
       problems: [...problems]
     }
   }
 
   /**
-   * Sets the version, then commits the workspace on top of the branch the plan was made against.
-   * Refuses when the branch or the local files changed since the plan, the pack has problems or
-   * the version is not newer. Text files travel inside the tree request, binary ones as blobs
-   * one at a time (GitHub limits content creation), and the new tree is checked before the
-   * commit, so a failure on the way leaves the branch untouched.
+   * Sets the version, then commits the workspace on top of the branch the plan was made against,
+   * with the version's entry added to changelog.json. Refuses when the branch or the local files
+   * changed since the plan, the pack has problems or the version is not newer. Text files travel
+   * inside the tree request, binary ones as blobs one at a time (GitHub limits content creation),
+   * and the new tree is checked before the commit, so a failure on the way leaves the branch
+   * untouched.
    */
-  async publish(input: { version: string; head: string; local: string }): Promise<PublishResult> {
+  async publish(input: {
+    version: string
+    head: string
+    local: string
+    /** Changelog title; empty uses the suggested one. */
+    title?: string
+    /** The developer's words, placed before the generated changelog lines. */
+    note?: string
+  }): Promise<PublishResult> {
     this.assertDeveloper()
     const version = z
       .string()
@@ -598,6 +674,15 @@ export class PackRepoService {
       .parse(input.version)
     const expected = gitShaSchema.parse(input.head)
     const reviewed = gitShaSchema.parse(input.local)
+    const title = z
+      .string()
+      .max(200)
+      .parse(input.title ?? '')
+      .trim()
+    const note = z
+      .string()
+      .max(MAX_CHANGELOG_NOTE)
+      .parse(input.note ?? '')
     return this.deps.studio.exclusive(async () => {
       const snapshot = await this.snapshot()
       const { repo, branch, head, tree, remote } = snapshot
@@ -658,6 +743,16 @@ export class PackRepoService {
         entries.push({ path, sha: await this.deps.github.createBlob(repo, file.absolute) })
       }
       for (const path of changes.removed) entries.push({ path, sha: null })
+      // Players read this entry in the launcher once the workflow releases the version.
+      const changelog = changelogJson(
+        upsertChangelog(await this.remoteChangelog(snapshot), {
+          id: version,
+          date: localDay(this.deps.now?.() ?? new Date()),
+          title: title || plan.changelog.title,
+          body: changelogBody(note, plan.changelog.lines)
+        })
+      )
+      entries.push({ path: CHANGELOG_PATH, content: changelog })
       const newTree = await this.deps.github.createTree(repo, tree, entries)
       const created = new Map(
         (await this.deps.github.tree(repo, newTree))
@@ -668,7 +763,8 @@ export class PackRepoService {
         [...changes.added, ...changes.modified].some(
           (path) => created.get(path) !== local.get(path)!.sha
         ) ||
-        changes.removed.some((path) => created.has(path))
+        changes.removed.some((path) => created.has(path)) ||
+        created.get(CHANGELOG_PATH) !== textBlobSha(changelog)
       )
         throw new LauncherError(
           'GITHUB_CHECKSUM',

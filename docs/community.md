@@ -76,6 +76,12 @@ Każdy plik zawiera tablicę wpisów (maksymalnie 100), np.:
 
 Używaj unikalnych `id`. W changelogu `id` w postaci wersji (np. `1.5.0`) wyświetla się jako znaczek wersji. Linie zaczynające się od `- ` stają się listą punktowaną. Wpisy są sortowane od najnowszych. Treść to zwykły tekst, bez wykonywania HTML. Pusta tablica oznacza brak wpisów. Konfiguracja i treści są odświeżane co 5 minut, z limitem czasu i walidacją. W razie błędu zachowywana jest ostatnia poprawna treść w pamięci bieżącej sesji; po ponownym uruchomieniu bez internetu listy będą puste. Status serwera nie blokuje uruchamiania gry.
 
+### Changelog paczki
+
+Nowości o paczce nie trzeba wpisywać tutaj ręcznie. Launcher przy każdej publikacji paczki dopisuje wpis jej wersji do `changelog.json` w repozytorium paczki ([opis](publikacja-paczki.md#changelog-dla-graczy)), a workflow wydaje go obok `manifest.json`. Launcher gracza pobiera `changelog.json` z tego samego miejsca co manifest (dla `.../releases/latest/download/manifest.json` jest to `.../releases/latest/download/changelog.json`), przez te same dozwolone hosty, przy każdym sprawdzeniu paczki.
+
+Ekran główny i zakładka **Nowości** pokazują wpisy z obu źródeł: najpierw changelog paczki, potem `launcher-config/changelog.json` (przy tym samym `id` wygrywa paczka). Ten plik zostaje na ogłoszenia, które nie są nową wersją paczki. Wydania sprzed tej zmiany nie mają `changelog.json`; brak pliku nie wyświetla ostrzeżenia, a launcher pokazuje wtedy same wpisy z `launcher-config`. Gdy gracz ma do pobrania wersję, której dotyczy najnowszy wpis, karta na ekranie głównym nazywa się „Co nowego”.
+
 ## Anulowanie
 
 Przycisk **Anuluj** obejmuje przygotowanie gry, modpack, Javę, Minecrafta i loader. Pobieranie jest przerywane, a uruchomienie gry zatrzymane. Krótkie operacje zatwierdzania plików oraz operacje biblioteki, których nie można przerwać, kończą się przed odblokowaniem kolejnej instalacji. Poprawne pobrane pliki Minecrafta pozostają do ponownego wykorzystania; instalator weryfikuje je przy kolejnej próbie. Anulowanie nie usuwa danych gracza i nie zatrzymuje już uruchomionej gry.

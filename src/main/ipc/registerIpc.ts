@@ -18,6 +18,7 @@ import {
   preferencesSchema,
   updateChannelSchema
 } from '../services/GamePreferences'
+import { MAX_CHANGELOG_NOTE } from '../modpack/changelog'
 import type { LauncherService } from '../services/LauncherService'
 import { LauncherError, result } from '../shared/LauncherError'
 import { optionalIdSchema, usernameSchema } from '../shared/validation'
@@ -180,7 +181,9 @@ export function registerIpc(
         .object({
           version: z.string().max(40),
           head: z.string().regex(/^[a-f0-9]{40}$/),
-          local: z.string().regex(/^[a-f0-9]{40}$/)
+          local: z.string().regex(/^[a-f0-9]{40}$/),
+          title: z.string().max(200).optional(),
+          note: z.string().max(MAX_CHANGELOG_NOTE).optional()
         })
         .strict()
     ]),

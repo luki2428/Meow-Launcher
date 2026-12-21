@@ -1,7 +1,12 @@
 import { EventEmitter } from 'node:events'
 import { readdir } from 'node:fs/promises'
 import log from 'electron-log/main'
-import type { CommunityContent, EditionInfo, ServerStatus } from '../../shared/community'
+import type {
+  CommunityContent,
+  CommunityEntry,
+  EditionInfo,
+  ServerStatus
+} from '../../shared/community'
 import { PREPARING_STATES, type GameSnapshot, type GameState } from '../../shared/game'
 import type { LauncherState, OptionalModGroup, PackCheck, PackInfo } from '../../shared/state'
 import type { McpClient } from '../../shared/mcp'
@@ -21,6 +26,7 @@ import { unwrap } from '../auth/AccountStore'
 import type { McpServerService } from '../mcp/McpServerService'
 import type { InstanceService } from '../minecraft/InstanceService'
 import type { MinecraftService } from '../minecraft/MinecraftService'
+import { mergeChangelogs } from '../modpack/changelog'
 import type { AnyPackSource, ModpackService } from '../modpack/ModpackService'
 import type { PackRepoService } from '../modpack/PackRepoService'
 import type { ServerPackService } from '../modpack/ServerPackService'
@@ -81,6 +87,8 @@ export class LauncherService {
   private readonly skins: Pick<SkinService, 'getSkin'>
   private config: CommunityConfig | null = null
   private content: CommunityContent = { news: [], changelog: [], warning: null }
+  /** changelog.json of the released pack; shown before the launcher-config changelog. */
+  private packChangelog: CommunityEntry[] = []
   private server: ServerStatus = { status: 'unknown', message: 'Sprawdzanie serwera…' }
   private packCheck: PackCheck = { status: 'idle' }
   private packInfo: PackInfo | null = null
@@ -145,7 +153,10 @@ export class LauncherService {
       edition: this.edition(),
       discord: this.discordInvite(),
       server: structuredClone(this.server),
-      community: structuredClone(this.content),
+      community: {
+        ...structuredClone(this.content),
+        changelog: mergeChangelogs(this.packChangelog, this.content.changelog)
+      },
       pack: {
         check: structuredClone(this.packCheck),
         info: structuredClone(this.packInfo),
@@ -257,7 +268,9 @@ export class LauncherService {
       if (!source) {
         this.packCheck = { status: 'not-configured' }
         this.optional = []
+        this.packChangelog = []
       } else {
+        void this.refreshPackChangelog(source, stale)
         const result = await this.deps.modpack.inspect(source, AbortSignal.timeout(30_000))
         if (stale()) return
         const checkedAt = Date.now()
@@ -287,6 +300,21 @@ export class LauncherService {
       }
     }
     this.changed()
+  }
+
+  /**
+   * Releases made before the pack had a changelog have no such file, and a failed download is not
+   * worth a warning: the last list stays (empty until one arrives).
+   */
+  private async refreshPackChangelog(source: AnyPackSource, stale: () => boolean): Promise<void> {
+    try {
+      const entries = await this.deps.modpack.changelog(source, AbortSignal.timeout(15_000))
+      if (stale()) return
+      this.packChangelog = entries
+      this.changed()
+    } catch (error) {
+      log.info('Modpack: no changelog', safeError(error).code)
+    }
   }
 
   async play(input: { offlinePack?: boolean } = {}): Promise<void> {
@@ -476,7 +504,13 @@ export class LauncherService {
     return this.deps.repo.prepare()
   }
 
-  publishPack(input: { version: string; head: string; local: string }): Promise<PublishResult> {
+  publishPack(input: {
+    version: string
+    head: string
+    local: string
+    title?: string
+    note?: string
+  }): Promise<PublishResult> {
     this.assertDeveloper()
     return this.deps.repo.publish(input)
   }
