@@ -62,6 +62,16 @@ const key = (file: { path: string }): string => file.path.toLowerCase()
 // Local edits survive outside mods/, unless the manifest marks the file with overwrite.
 const preservesEdits = (file: { path: string; overwrite?: boolean }): boolean =>
   !file.path.startsWith('mods/') && !file.overwrite
+/**
+ * A local copy that differs from the pack is kept only as an edit of a file the launcher
+ * installed. One it never installed is replaced: a mod writes its default config on first
+ * start, and keeping that copy would hide a config the pack adds later for good.
+ */
+const keepsLocalCopy = (
+  file: ManifestFile,
+  old: ManagedFile | undefined,
+  actual: string
+): boolean => preservesEdits(file) && old !== undefined && actual !== old.sha256
 const countMods = (files: readonly { path: string }[]): number =>
   files.filter((file) => file.path.startsWith('mods/') && file.path.endsWith('.jar')).length
 const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
@@ -261,7 +271,7 @@ export class ModpackService {
       if (!known.has(key(file)) || actual === file.sha256) known.set(key(file), file)
     }
     const current = new Set(wanted.map(({ file }) => key(file)))
-    // Kept in manifest order; a slot stays empty for a user-created file we must not claim.
+    // Kept in manifest order; each slot is filled once its file is checked or downloaded.
     const entries: (ManagedFile | undefined)[] = []
     const record = (
       file: ManifestFile,
@@ -289,14 +299,9 @@ export class ModpackService {
         })
         const actual = await this.store.hashes(await this.store.target(file.path))
         const old = known.get(key(file))
-        if (
-          actual !== null &&
-          !matches(actual, file) &&
-          preservesEdits(file) &&
-          actual.sha256 !== old?.sha256
-        ) {
+        if (actual !== null && !matches(actual, file) && keepsLocalCopy(file, old, actual.sha256)) {
           preserved++
-          // Keep the original baseline; never claim ownership of a user's existing file.
+          // Keep the original baseline: the local copy stays the player's edit.
           entries[slot] = old
           continue
         }
