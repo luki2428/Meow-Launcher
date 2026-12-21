@@ -131,7 +131,8 @@ export class JavaRuntimeInstaller {
       if (error instanceof LauncherError) throw error
       throw new LauncherError(
         'JAVA_RUNTIME_DOWNLOAD_FAILED',
-        'Nie udało się pobrać lub zainstalować Java Runtime.'
+        'Nie udało się pobrać lub zainstalować Java Runtime.',
+        error
       )
     } finally {
       await rm(stage, { recursive: true, force: true })

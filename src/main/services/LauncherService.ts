@@ -27,6 +27,7 @@ import type { ServerPackService } from '../modpack/ServerPackService'
 import type { PackStudioService } from '../modpack/PackStudioService'
 import type { UserModsService } from '../modpack/UserModsService'
 import { LauncherError, safeError } from '../shared/LauncherError'
+import { describeError } from '../shared/errorDetails'
 import type { CommunityConfig, CommunityService } from './CommunityService'
 import type { DeveloperPackService } from './DeveloperPackService'
 import type { SettingsService } from './SettingsService'
@@ -276,7 +277,7 @@ export class LauncherService {
     } catch (error) {
       if (stale()) return
       const safe = safeError(error)
-      log.warn('Modpack: check failed', safe.code)
+      log.warn('Modpack: check failed', safe.code, describeError(error))
       this.packCheck = {
         status: 'error',
         message: safe.message,

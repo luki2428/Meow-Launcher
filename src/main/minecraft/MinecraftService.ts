@@ -10,6 +10,7 @@ import type { MinecraftLauncherAdapter } from './MinecraftLauncherAdapter'
 import type { GameProcessService } from './GameProcessService'
 import { launchSchema } from '../shared/validation'
 import { LauncherError, safeError } from '../shared/LauncherError'
+import { describeError } from '../shared/errorDetails'
 import type { AnyPackSource, ModpackService } from '../modpack/ModpackService'
 import type { UserModsService } from '../modpack/UserModsService'
 
@@ -196,7 +197,8 @@ export class MinecraftService {
         return
       }
       const safe = safeError(error)
-      log.error('Minecraft: operation failed', safe.code)
+      // The player only sees the short message; the log keeps what actually went wrong.
+      log.error('Minecraft: operation failed', safe.code, describeError(error))
       this.update({ state: 'error', error: safe })
       throw new LauncherError(safe.code, safe.message)
     } finally {

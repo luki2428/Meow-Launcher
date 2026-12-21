@@ -16,8 +16,24 @@ import type { InstanceConfig } from '../shared/validation'
 import { inside, versionSchema } from '../shared/validation'
 import { fetchJson, trustedUrl } from '../shared/network'
 import { LauncherError } from '../shared/LauncherError'
+import { failureKind, type FailureKind } from '../shared/errorDetails'
 import type { LauncherProgress } from '../../shared/game'
-import { runXmclTask } from './XmclTaskRunner'
+import { INSTALL_STALLED, runXmclTask } from './XmclTaskRunner'
+
+/** What the player can do about a failed installation whose cause the error codes tell. */
+const FAILURE_MESSAGES: Record<FailureKind, string> = {
+  'disk-full': 'Brakuje miejsca na dysku z folderem gry. Zwolnij miejsce i kliknij GRAJ ponownie.',
+  'file-locked':
+    'Antywirus lub inny program zablokował zapis plików gry. Dodaj folder instalacji (Ustawienia) do wyjątków antywirusa albo wybierz inny folder i kliknij GRAJ ponownie.',
+  network:
+    'Nie udało się pobrać plików gry. Sprawdź połączenie z internetem, zaporę, VPN i antywirus, a potem kliknij GRAJ ponownie. Pobrane już pliki zostaną zachowane.'
+}
+
+/** The error shown for a failed installation: its likely cause when known, else the fallback. */
+export function installFailure(code: string, fallback: string, error: unknown): LauncherError {
+  const kind = failureKind(error)
+  return new LauncherError(code, kind ? FAILURE_MESSAGES[kind] : fallback, error)
+}
 
 export class MinecraftInstallerService {
   private libraryOptions(game: string): LibraryOptions {
@@ -125,9 +141,9 @@ export class MinecraftInstallerService {
       return version
     } catch (error) {
       if (error instanceof LauncherError) throw error
-      throw new LauncherError(
+      throw installFailure(
         'MINECRAFT_INSTALL_FAILED',
-        'Nie udało się zainstalować lub naprawić Minecrafta. Sprawdź połączenie i miejsce na dysku.',
+        'Nie udało się zainstalować lub naprawić Minecrafta. Kliknij GRAJ ponownie, a jeśli błąd wróci, wyślij nam logi (Ustawienia → Logi).',
         error
       )
     }
@@ -210,7 +226,8 @@ export class MinecraftInstallerService {
       await rename(marker + '.tmp', marker)
       return id
     } catch (error) {
-      throw new LauncherError(
+      if (error instanceof LauncherError && error.code === INSTALL_STALLED) throw error
+      throw installFailure(
         'LOADER_INSTALL_FAILED',
         'Nie udało się zainstalować loadera. Sprawdź zgodność wersji Minecraft, Javy i loadera.',
         error

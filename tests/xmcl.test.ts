@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { DownloadTask } from '@xmcl/installer'
-import { runXmclTask } from '../src/main/minecraft/XmclTaskRunner'
+import { DownloadMultipleTask, DownloadTask } from '@xmcl/installer'
+import { INSTALL_STALLED, runXmclTask } from '../src/main/minecraft/XmclTaskRunner'
+import { LauncherError } from '../src/main/shared/LauncherError'
 import { join, resolve } from 'node:path'
 import { task } from '@xmcl/task'
 
@@ -126,4 +127,113 @@ test('XMCL adapter rejects HTTP and destinations outside the game directory befo
       )
     )
   assert.equal(processed, false)
+})
+
+test('all downloads of one installation share one connection pool, closed afterwards', async () => {
+  const game = resolve('out/tests/download-fixture')
+  const seen: unknown[] = []
+  class One extends DownloadTask {
+    protected async process(): Promise<void> {
+      seen.push(this.options.dispatcher)
+    }
+  }
+  class Many extends DownloadMultipleTask {
+    protected async process(): Promise<void> {
+      for (const options of this.options) seen.push(options.dispatcher)
+    }
+  }
+  const asset = (hash: string): { destination: string; url: string } => ({
+    destination: join(game, 'assets', 'objects', hash.slice(0, 2), hash),
+    url: `https://resources.download.minecraft.net/${hash.slice(0, 2)}/${hash}`
+  })
+  await runXmclTask(
+    () =>
+      task('install', async function () {
+        await this.yield(
+          new One({
+            destination: join(game, 'client.jar'),
+            url: 'https://piston-data.mojang.com/client.jar'
+          })
+        )
+        await Promise.all([
+          this.yield(new Many([asset('aa11'), asset('bb22')])),
+          this.yield(
+            new One({
+              destination: join(game, 'libraries', 'lib.jar'),
+              url: 'https://libraries.minecraft.net/lib.jar'
+            })
+          )
+        ])
+      }),
+    game,
+    'minecraft',
+    () => {}
+  )
+  assert.equal(seen.length, 4)
+  assert.ok(seen[0])
+  for (const dispatcher of seen) assert.equal(dispatcher, seen[0])
+  assert.equal((seen[0] as { destroyed?: boolean }).destroyed, true)
+})
+
+test('an installation without any progress fails as stalled and is not retried', async () => {
+  const game = resolve('out/tests/download-fixture')
+  let attempts = 0
+  class Silent extends DownloadTask {
+    private stop?: (error: Error) => void
+    protected async process(): Promise<void> {
+      attempts++
+      await new Promise<void>((_, reject) => {
+        this.stop = reject
+      })
+    }
+    protected abort(): void {
+      // undici rejects an aborted request with the signal's reason, which XMCL does not count as
+      // an abort, so the task fails instead of starting the download again.
+      this.stop?.(new Error('aborted'))
+    }
+  }
+  await assert.rejects(
+    runXmclTask(
+      () =>
+        new Silent({
+          destination: join(game, 'silent.jar'),
+          url: 'https://libraries.minecraft.net/silent.jar'
+        }),
+      game,
+      'minecraft',
+      () => {},
+      undefined,
+      50
+    ),
+    (error: unknown) => error instanceof LauncherError && error.code === INSTALL_STALLED
+  )
+  assert.equal(attempts, 1)
+})
+
+test('a slow download that keeps making progress is not cut off', async () => {
+  const game = resolve('out/tests/download-fixture')
+  let updates = 0
+  class Trickle extends DownloadTask {
+    protected async process(): Promise<void> {
+      // 15 x 20 ms outlasts the stall timeout, while every gap stays a tenth of it.
+      for (let i = 0; i < 15; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        updates++
+        this.update(1)
+      }
+    }
+  }
+  await runXmclTask(
+    () =>
+      new Trickle({
+        destination: join(game, 'trickle.jar'),
+        url: 'https://libraries.minecraft.net/trickle.jar'
+      }),
+    game,
+    'minecraft',
+    () => {},
+    undefined,
+    200
+  )
+  assert.equal(updates, 15)
 })
