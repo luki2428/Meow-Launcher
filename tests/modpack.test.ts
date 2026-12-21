@@ -177,7 +177,7 @@ test('failed download leaves installed files and version intact, retry succeeds'
   assert.equal(await readFile(join(f.game, 'mods/a.jar'), 'utf8'), 'new-a')
 })
 
-test('preserves modified and preexisting configs but updates unchanged defaults', async (t) => {
+test('preserves modified configs, updates unchanged defaults, replaces configs it never installed', async (t) => {
   const f = await fixture(t)
   f.bodies.set('config/default.json', 'original')
   await f.update(manifest('1', [file('config/default.json', 'original')]))
@@ -185,15 +185,36 @@ test('preserves modified and preexisting configs but updates unchanged defaults'
   await f.update(manifest('2', [file('config/default.json', 'updated')]))
   assert.equal(await readFile(join(f.game, 'config/default.json'), 'utf8'), 'updated')
   await writeFile(join(f.game, 'config/default.json'), 'custom')
-  await writeFile(join(f.game, 'config/preexisting.json'), 'local')
+  await writeFile(join(f.game, 'config/preexisting.json'), 'written by the mod')
   f.bodies.set('config/default.json', 'third')
+  f.bodies.set('config/preexisting.json', 'remote')
   await f.update(
     manifest('3', [file('config/default.json', 'third'), file('config/preexisting.json', 'remote')])
   )
   assert.equal(await readFile(join(f.game, 'config/default.json'), 'utf8'), 'custom')
-  assert.equal(await readFile(join(f.game, 'config/preexisting.json'), 'utf8'), 'local')
+  assert.equal(await readFile(join(f.game, 'config/preexisting.json'), 'utf8'), 'remote')
   await f.update(manifest('4', []))
   assert.equal(await readFile(join(f.game, 'config/default.json'), 'utf8'), 'custom')
+  await assert.rejects(readFile(join(f.game, 'config/preexisting.json')), { code: 'ENOENT' })
+})
+
+test('an installed pack picks up configs the player already had when an update shipped them', async (t) => {
+  const f = await fixture(t)
+  // Version 1 ships no config; the game creates the defaults on first start.
+  await f.update(manifest('1', [file('mods/a.jar', 'a')]))
+  await mkdir(join(f.game, 'config'), { recursive: true })
+  await writeFile(join(f.game, 'config/menus.txt'), 'default')
+  f.bodies.set('config/menus.txt', 'pack menu')
+  const second = manifest('2', [file('mods/a.jar', 'a'), file('config/menus.txt', 'pack menu')])
+  await f.update(second)
+  assert.equal(await readFile(join(f.game, 'config/menus.txt'), 'utf8'), 'pack menu')
+  // From now on it is a managed file: a later edit is the player's and stays.
+  await writeFile(join(f.game, 'config/menus.txt'), 'player menu')
+  await f.update(second)
+  assert.equal(await readFile(join(f.game, 'config/menus.txt'), 'utf8'), 'player menu')
+  const inspection = await f.service.inspect(f.config.modpack!)
+  assert.equal(inspection.upToDate, true)
+  assert.equal(inspection.files, 0)
 })
 
 test('overwrite restores the pack version of a config on every check; other configs keep edits', async (t) => {
