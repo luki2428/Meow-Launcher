@@ -8,12 +8,14 @@ Po kliknięciu **GRAJ** proces Main:
 
 1. blokuje drugi start i waliduje konfigurację, konto oraz RAM,
 2. przygotowuje Javę instancji (Temurin, weryfikacja SHA-256, rozmiaru i `java -version`),
-3. instaluje / sprawdza klienta, biblioteki i assets przez XMCL,
+3. instaluje / sprawdza klienta, biblioteki i assets przez XMCL: wszystkie pobrania jednej instalacji idą przez wspólną pulę połączeń (16 na host), a instalacja jest przerywana dopiero po 10 minutach bez żadnego postępu, więc wolne łącze nie ma limitu czasu,
 4. instaluje loader - Forge i NeoForge używają tej samej Javy do postprocesorów,
 5. odświeża sesję, przygotowuje natives i argumenty, uruchamia `java.exe` **bez shella**,
 6. monitoruje PID, stdout/stderr i kod wyjścia, raportując stan do Reacta.
 
 Zamknięcie okna w trakcie gry nie zabija Minecrafta - Main działa do końca procesu, a ponowne otwarcie pokazuje to samo uruchomienie.
+
+Gdy przygotowanie gry albo sprawdzanie paczki się nie uda, log launchera (`logs/main.log`, **Ustawienia → Logi**) dostaje linię z przyczyną: nazwy i kody błędów, wywołanie systemowe, status HTTP i host, zgrupowane i policzone, bez nagłówków zapytań i parametrów adresów. Komunikat instalacji Minecrafta i loadera mówi wprost o braku miejsca na dysku, pliku zablokowanym przez antywirus albo problemie z siecią, jeśli kody błędów to pokazują.
 
 ### Dane na dysku
 

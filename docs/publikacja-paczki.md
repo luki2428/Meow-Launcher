@@ -50,7 +50,7 @@ Paczka, która nie była jeszcze pobrana z GitHuba, przy pierwszej publikacji za
 
 Pierwszą publikację wygodnie sprawdzić na osobnej gałęzi (np. `test`, utwórz ją najpierw na GitHubie): workflow repozytorium tworzy wydanie tylko z `main`, więc gracze niczego nie dostaną.
 
-Po pushu workflow repozytorium sprawdza paczkę, pobiera każdy plik i publikuje wydanie `vX.Y.Z`. Gracze dostają je przy następnym uruchomieniu launchera. Przyciski **Commit** i **Actions** otwierają ostatni commit i przebieg workflow na GitHubie.
+Po pushu workflow repozytorium sprawdza paczkę, pobiera każdy plik i publikuje wydanie `vX.Y.Z`. Gracze dostają je przy następnym uruchomieniu launchera, o ile zdalny `launcher-config/config.json` launchera wskazuje manifest najnowszego wydania (`modpack.manifestUrl`, ustawiany raz, [opis](modpack.md#repozytorium-paczki)). Dopóki jest tam `null`, launcher uruchamia czystego Minecrafta bez paczki. Przyciski **Commit** i **Actions** otwierają ostatni commit i przebieg workflow na GitHubie.
 
 Publikację uruchamia wyłącznie twórca w oknie launchera. Asystent AI nie ma do tego narzędzia ani dostępu do tokenu.
 
