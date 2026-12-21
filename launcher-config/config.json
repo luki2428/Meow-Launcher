@@ -7,5 +7,7 @@
     "status": "active",
     "playEnabled": true
   },
-  "modpack": null
+  "modpack": {
+    "manifestUrl": "https://github.com/luki2428/meow-pack/releases/latest/download/manifest.json"
+  }
 }
