@@ -1,5 +1,8 @@
 {
-  "server": null,
+  "server": {
+    "host": "meowsmp.spot.gs",
+    "port": 38137
+  },
   "discord": "6EAy2VM7Jk",
   "edition": {
     "title": "Meow Launcher",
