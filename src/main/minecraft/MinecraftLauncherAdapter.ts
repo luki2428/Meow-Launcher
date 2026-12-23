@@ -38,7 +38,6 @@ export class MinecraftLauncherAdapter {
             fullscreen: preferences.fullscreen
           }
         : undefined,
-      quickPlayMultiplayer: options.serverAddress,
       launcherName: 'MeowLauncher',
       extraExecOption: { windowsHide: true, shell: false },
       spawn: (command, args, spawnOptions) => {

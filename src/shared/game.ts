@@ -53,7 +53,6 @@ export interface LaunchOptions {
   instanceId: string
   minMemoryMb: number
   maxMemoryMb: number
-  serverAddress?: string
   /** Launch the installed pack without contacting the pack source (no internet / GitHub down). */
   offlinePack?: boolean
 }
