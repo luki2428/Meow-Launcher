@@ -2,12 +2,15 @@ import { BrowserWindow, Menu, Tray, nativeImage } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { is } from '@electron-toolkit/utils'
-import icon from '../../../resources/icon.png?asset'
+import regularIcon from '../../../resources/icon.png?asset'
+import christmasIcon from '../../../resources/icon-christmas.png?asset'
 import type { GameSnapshot } from '../../shared/game'
+import { isChristmas } from '../../shared/season'
 import { registerIpc } from '../ipc/registerIpc'
 import type { LauncherService } from '../services/LauncherService'
 
 export function createWindow(launcher: LauncherService): BrowserWindow {
+  const icon = isChristmas() ? christmasIcon : regularIcon
   const window = new BrowserWindow({
     width: 1120,
     height: 700,

@@ -1,11 +1,11 @@
 import { LoaderCircle, Play, ShieldCheck, User, X } from 'lucide-react'
 import { useState } from 'react'
-import logo from '../assets/logo-mark.svg'
 import scene from '../assets/scene.svg'
 import { MicrosoftLogo } from '../components/MicrosoftLogo'
 import { Button } from '../components/ui'
 import { useApp } from '../lib/app'
 import { api, useLauncher } from '../lib/launcher'
+import { logoMark } from '../lib/logo'
 import style from './Login.module.scss'
 
 const NICK = /^[A-Za-z0-9_]{3,16}$/
@@ -18,7 +18,7 @@ export function Login({ signingIn }: { signingIn: boolean }): React.JSX.Element 
         <img className={style.scene} src={scene} alt="" draggable={false} />
         <div className={style.brand}>
           <span className={style.mark}>
-            <img src={logo} alt="" width={44} height={44} />
+            <img src={logoMark()} alt="" width={44} height={44} />
           </span>
           <h1 className={`display ${style.wordmark}`}>meow launcher</h1>
         </div>
