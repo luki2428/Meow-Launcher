@@ -333,16 +333,8 @@ export class LauncherService {
       instanceId: 'main',
       minMemoryMb: Math.min(2048, settings.ram),
       maxMemoryMb: settings.ram,
-      serverAddress: this.developer.enabled ? undefined : this.serverAddress(),
       offlinePack: input.offlinePack === true && !this.developer.enabled ? true : undefined
     })
-  }
-
-  /** host[:port] for Quick Play, or undefined when it cannot be expressed safely. */
-  private serverAddress(): string | undefined {
-    const server = this.config?.server
-    if (!server || !/^[A-Za-z0-9.-]+$/.test(server.host)) return undefined
-    return server.port === 25565 ? server.host : `${server.host}:${server.port}`
   }
 
   cancel(): void {

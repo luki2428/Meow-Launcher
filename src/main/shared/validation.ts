@@ -46,11 +46,6 @@ export const launchSchema = z
     instanceId: z.literal('main'),
     minMemoryMb: z.number().int().min(512),
     maxMemoryMb: z.number().int().min(1024),
-    serverAddress: z
-      .string()
-      .regex(/^[A-Za-z0-9.-]+(?::[0-9]{1,5})?$/)
-      .max(260)
-      .optional(),
     offlinePack: z.boolean().optional()
   })
   .strict()

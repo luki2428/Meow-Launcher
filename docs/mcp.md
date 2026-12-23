@@ -82,7 +82,7 @@ Asystent uruchamia grę przez `launch_game`, a potem pyta o stan przez `get_game
 - Publikacji na GitHubie nie ma wśród narzędzi, a token GitHub nie jest dostępny dla serwera MCP.
 - Skrypty KubeJS, które asystent zapisuje, to kod: `launch_game` uruchamia je w grze testowej na Twoim komputerze i na wybranym koncie, a po publikacji wykonują się u graczy. Przeglądaj je, zwłaszcza gdy asystent korzystał z paczek wzorcowych. Launcher nie kompiluje ani nie uruchamia niczego poza grą.
 - Manifest trybu twórcy przyjmuje wyłącznie Minecraft 1.21.1 (Vanilla albo NeoForge 21.1.x) i pliki z hostów paczki (GitHub, Modrinth).
-- Gra startuje wyłącznie w instancji trybu twórcy (`instances/developer`), bez Quick Play na serwer, z ustawieniami RAM z launchera. Asystent nie wybiera konta, wersji Javy ani argumentów.
+- Gra startuje wyłącznie w instancji trybu twórcy (`instances/developer`), z ustawieniami RAM z launchera. Asystent nie wybiera konta, wersji Javy ani argumentów.
 - Logi czyta tylko z dwóch stałych miejsc tej instancji: `logs/latest.log` (ostatnie 2 MB) i najnowszy `crash-reports/crash-*.txt`. Z każdej linii launcher usuwa tokeny, nagłówki `Authorization` oraz wartości `--accessToken`, `--uuid`, `--xuid` i `--clientId`; jedna odpowiedź ma najwyżej 60 tys. znaków.
 - Asystent zmienia konfigurację tylko w `overrides/` folderu paczki. Pliki w `instances/developer/game` może tylko czytać.
 - Licencje modów sprawdzasz sam (`get_mod` podaje identyfikator licencji). Modrinth zwraca też mody w wersjach beta, gdy nie ma wydania stabilnego.
